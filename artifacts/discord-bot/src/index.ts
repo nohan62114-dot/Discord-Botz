@@ -3,9 +3,17 @@ import { commands } from './commands.js';
 import { registerEvents } from './events.js';
 import { startGiveawayChecker } from './giveaway.js';
 
-const token = process.env.DISCORD_TOKEN;
+const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
   console.error('❌ DISCORD_TOKEN manquant dans les variables d\'environnement!');
+  process.exit(1);
+}
+
+const tokenParts = token.split('.');
+console.log(`🔍 Token chargé: ${token.slice(0, 10)}... (${token.length} caractères, ${tokenParts.length} parties séparées par des points)`);
+if (tokenParts.length !== 3) {
+  console.error(`❌ Token invalide: il faut 3 parties séparées par des points, mais on en a ${tokenParts.length}`);
+  console.error('Un token Discord valide ressemble à: XXXXXXXXXX.YYYYYY.ZZZZZZZZ');
   process.exit(1);
 }
 
