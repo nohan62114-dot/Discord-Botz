@@ -61,6 +61,34 @@ export interface ServerAnalytics {
   totalLeaves: number;
 }
 
+export interface Ticket {
+  id: number;
+  channelId: string;
+  userId: string;
+  userTag: string;
+  guildId: string;
+  category: string;
+  status: 'open' | 'closed';
+  claimedBy?: string;
+  claimedByTag?: string;
+  priority: 'low' | 'medium' | 'high' | 'urgent';
+  createdAt: number;
+  closedAt?: number;
+  closedByTag?: string;
+  participants: string[];
+  messageLog: { authorTag: string; authorId: string; content: string; timestamp: number }[];
+}
+
+export interface TicketConfig {
+  panelChannelId?: string;
+  panelMessageId?: string;
+  logChannelId?: string;
+  supportRoleId?: string;
+  categoryId?: string;
+  categories: string[];
+  maxTicketsPerUser: number;
+}
+
 export interface Database {
   users: Record<string, Record<string, UserData>>;
   giveaways: Record<string, GiveawayData>;
@@ -68,6 +96,9 @@ export interface Database {
   analytics: Record<string, ServerAnalytics>;
   snipes: Record<string, SnipeData>;
   suggestions: Record<string, { guildId: string; userId: string; content: string; timestamp: number; status: 'pending' | 'approved' | 'denied' }[]>;
+  tickets: Record<string, Ticket>;
+  ticketConfigs: Record<string, TicketConfig>;
+  ticketCounters: Record<string, number>;
 }
 
 function ensureDir() {
@@ -278,4 +309,66 @@ export function addSuggestion(guildId: string, userId: string, content: string):
 export function getSuggestions(guildId: string) {
   const db = load();
   return db.suggestions[guildId] || [];
+}
+
+// ══════════════════════════════════════════════
+//  TICKETS
+// ══════════════════════════════════════════════
+
+export function getTicketConfig(guildId: string): TicketConfig {
+  const db = load();
+  return db.ticketConfigs?.[guildId] ?? { categories: [], maxTicketsPerUser: 1 };
+}
+
+export function saveTicketConfig(guildId: string, config: TicketConfig) {
+  const db = load();
+  if (!db.ticketConfigs) db.ticketConfigs = {};
+  db.ticketConfigs[guildId] = config;
+  save(db);
+}
+
+export function nextTicketId(guildId: string): number {
+  const db = load();
+  if (!db.ticketCounters) db.ticketCounters = {};
+  const n = (db.ticketCounters[guildId] ?? 0) + 1;
+  db.ticketCounters[guildId] = n;
+  save(db);
+  return n;
+}
+
+export function saveTicket(ticket: Ticket) {
+  const db = load();
+  if (!db.tickets) db.tickets = {};
+  db.tickets[ticket.channelId] = ticket;
+  save(db);
+}
+
+export function getTicket(channelId: string): Ticket | undefined {
+  const db = load();
+  return db.tickets?.[channelId];
+}
+
+export function getAllTickets(guildId: string): Ticket[] {
+  const db = load();
+  if (!db.tickets) return [];
+  return Object.values(db.tickets).filter(t => t.guildId === guildId);
+}
+
+export function getOpenTicketsByUser(guildId: string, userId: string): Ticket[] {
+  const db = load();
+  if (!db.tickets) return [];
+  return Object.values(db.tickets).filter(t => t.guildId === guildId && t.userId === userId && t.status === 'open');
+}
+
+export function deleteTicketData(channelId: string) {
+  const db = load();
+  if (db.tickets) delete db.tickets[channelId];
+  save(db);
+}
+
+export function addTicketMessage(channelId: string, entry: { authorTag: string; authorId: string; content: string; timestamp: number }) {
+  const db = load();
+  if (!db.tickets?.[channelId]) return;
+  db.tickets[channelId].messageLog.push(entry);
+  save(db);
 }

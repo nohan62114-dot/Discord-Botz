@@ -22,9 +22,22 @@ import {
   getSnipe,
   addSuggestion,
   getSuggestions,
+  getTicketConfig,
+  saveTicketConfig,
+  getTicket,
+  saveTicket,
+  getAllTickets,
 } from './data.js';
 import { levelFromXp, xpForLevel, xpToNextLevel, buildProgressBar } from './levels.js';
 import { endGiveaway } from './giveaway.js';
+import {
+  buildTicketPanel,
+  createTicket,
+  DEFAULT_CATEGORIES,
+  PRIORITY_LABELS,
+  PRIORITY_COLORS,
+  generateTranscript,
+} from './tickets.js';
 
 export interface Command {
   data: SlashCommandBuilder | Omit<SlashCommandBuilder, 'addSubcommand' | 'addSubcommandGroup'>;
@@ -1281,6 +1294,356 @@ export const commands: Command[] = [
         .setTimestamp();
 
       await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════════════════════════════════════════════
+  //  SYSTÈME DE TICKETS
+  // ══════════════════════════════════════════════
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketsetup')
+      .setDescription('Envoie le panneau de tickets dans ce salon (ou un salon cible)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addChannelOption(opt => opt.setName('salon').setDescription('Salon cible (défaut: salon actuel)').setRequired(false)),
+    async execute(interaction, client) {
+      const channel = (interaction.options.getChannel('salon') as TextChannel | null) ?? (interaction.channel as TextChannel);
+      const config = getTicketConfig(interaction.guildId!);
+      const panel = buildTicketPanel(config, interaction.guild!);
+      const msg = await channel.send(panel);
+      config.panelChannelId = channel.id;
+      config.panelMessageId = msg.id;
+      saveTicketConfig(interaction.guildId!, config);
+      await interaction.reply({ embeds: [new EmbedBuilder().setColor(0x00cc66).setDescription(`✅ Panneau de tickets envoyé dans <#${channel.id}>!`)], ephemeral: true });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketconfig')
+      .setDescription('Configure le système de tickets')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addSubcommand(sub =>
+        sub.setName('supportrole')
+          .setDescription('Rôle staff qui voit tous les tickets')
+          .addRoleOption(o => o.setName('role').setDescription('Rôle').setRequired(true)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('logchannel')
+          .setDescription('Salon pour les transcripts et logs de tickets')
+          .addChannelOption(o => o.setName('salon').setDescription('Salon').setRequired(true)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('maxtickets')
+          .setDescription('Nb max de tickets ouverts par utilisateur')
+          .addIntegerOption(o => o.setName('max').setDescription('Maximum (1-5)').setRequired(true).setMinValue(1).setMaxValue(5)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('categories')
+          .setDescription('Activer/désactiver des catégories (IDs séparés par virgules)')
+          .addStringOption(o => o.setName('ids').setDescription('support, report, appeal, partnership, other').setRequired(true)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('status')
+          .setDescription('Voir la config actuelle'),
+      ),
+    async execute(interaction) {
+      const sub = interaction.options.getSubcommand();
+      const guildId = interaction.guildId!;
+      const config = getTicketConfig(guildId);
+
+      if (sub === 'supportrole') {
+        const role = interaction.options.getRole('role')!;
+        config.supportRoleId = role.id;
+        saveTicketConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Rôle staff: <@&${role.id}>`)] });
+      }
+
+      if (sub === 'logchannel') {
+        const chan = interaction.options.getChannel('salon')!;
+        config.logChannelId = chan.id;
+        saveTicketConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Logs de tickets: <#${chan.id}>`)] });
+      }
+
+      if (sub === 'maxtickets') {
+        const max = interaction.options.getInteger('max')!;
+        config.maxTicketsPerUser = max;
+        saveTicketConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Max tickets par utilisateur: **${max}**`)] });
+      }
+
+      if (sub === 'categories') {
+        const ids = interaction.options.getString('ids')!.split(',').map(s => s.trim().toLowerCase());
+        const valid = DEFAULT_CATEGORIES.map(c => c.id);
+        const filtered = ids.filter(id => valid.includes(id));
+        config.categories = filtered;
+        saveTicketConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Catégories activées: ${filtered.map(id => `\`${id}\``).join(', ')}`)] });
+      }
+
+      if (sub === 'status') {
+        const embed = new EmbedBuilder()
+          .setColor(0x5865f2)
+          .setTitle('⚙️ Config Tickets')
+          .addFields(
+            { name: '👷 Rôle staff', value: config.supportRoleId ? `<@&${config.supportRoleId}>` : '—', inline: true },
+            { name: '📋 Salon logs', value: config.logChannelId ? `<#${config.logChannelId}>` : '—', inline: true },
+            { name: '📊 Max tickets/user', value: `**${config.maxTicketsPerUser ?? 1}**`, inline: true },
+            { name: '📂 Catégories', value: config.categories?.length ? config.categories.join(', ') : 'Toutes', inline: true },
+            { name: '📌 Panneau', value: config.panelChannelId ? `<#${config.panelChannelId}>` : '—', inline: true },
+          );
+        return void interaction.reply({ embeds: [embed], ephemeral: true });
+      }
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticket')
+      .setDescription('Ouvrir un ticket manuellement')
+      .addStringOption(opt =>
+        opt.setName('categorie')
+          .setDescription('Catégorie')
+          .setRequired(false)
+          .addChoices(
+            { name: '🛠️ Support Général', value: 'support' },
+            { name: '🐛 Signalement', value: 'report' },
+            { name: '⚖️ Appel de sanction', value: 'appeal' },
+            { name: '🤝 Partenariat', value: 'partnership' },
+            { name: '📋 Autre', value: 'other' },
+          ),
+      ),
+    async execute(interaction, client) {
+      await interaction.deferReply({ ephemeral: true });
+      const category = interaction.options.getString('categorie') ?? 'support';
+      const result = await createTicket(client, interaction.guild!, interaction.user, category);
+      if (!result.success) {
+        return void interaction.editReply({ content: result.error });
+      }
+      return void interaction.editReply({ content: `✅ Ton ticket a été créé : <#${result.channel!.id}>` });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketclose')
+      .setDescription('Ferme le ticket actuel')
+      .addStringOption(opt => opt.setName('raison').setDescription('Raison de la fermeture').setRequired(false)),
+    async execute(interaction, client) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      const { closeTicket } = await import('./tickets.js');
+      const config = getTicketConfig(interaction.guildId!);
+      await interaction.deferReply();
+      await closeTicket(interaction.channel as TextChannel, ticket, interaction.user, config.logChannelId, client);
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketadd')
+      .setDescription('Ajoute un utilisateur au ticket')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Utilisateur à ajouter').setRequired(true)),
+    async execute(interaction) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      const target = interaction.options.getUser('utilisateur')!;
+      await (interaction.channel as TextChannel).permissionOverwrites.edit(target.id, {
+        ViewChannel: true,
+        SendMessages: true,
+        ReadMessageHistory: true,
+      });
+      if (!ticket.participants.includes(target.id)) {
+        ticket.participants.push(target.id);
+        saveTicket(ticket);
+      }
+      const embed = new EmbedBuilder()
+        .setColor(0x00cc66)
+        .setDescription(`✅ <@${target.id}> a été ajouté au ticket par **${interaction.user.tag}**`);
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketremove')
+      .setDescription('Retire un utilisateur du ticket')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Utilisateur à retirer').setRequired(true)),
+    async execute(interaction) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      const target = interaction.options.getUser('utilisateur')!;
+      if (target.id === ticket.userId) {
+        return void interaction.reply({ embeds: [errorEmbed('Tu ne peux pas retirer le créateur du ticket.')], ephemeral: true });
+      }
+      await (interaction.channel as TextChannel).permissionOverwrites.delete(target.id).catch(() => null);
+      ticket.participants = ticket.participants.filter(p => p !== target.id);
+      saveTicket(ticket);
+      const embed = new EmbedBuilder()
+        .setColor(0xff8800)
+        .setDescription(`🚫 <@${target.id}> a été retiré du ticket par **${interaction.user.tag}**`);
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketrename')
+      .setDescription('Renomme le salon ticket')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+      .addStringOption(opt => opt.setName('nom').setDescription('Nouveau nom').setRequired(true)),
+    async execute(interaction) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      const name = interaction.options.getString('nom')!.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 50);
+      await (interaction.channel as TextChannel).setName(name);
+      await interaction.reply({ embeds: [successEmbed(`Ticket renommé en **${name}**`)] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketclaim')
+      .setDescription('Claim ou unclaim ce ticket'),
+    async execute(interaction) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      if (ticket.claimedBy === interaction.user.id) {
+        ticket.claimedBy = undefined;
+        ticket.claimedByTag = undefined;
+        saveTicket(ticket);
+        return void interaction.reply({ embeds: [successEmbed('Tu as unclaim ce ticket.')] });
+      }
+      ticket.claimedBy = interaction.user.id;
+      ticket.claimedByTag = interaction.user.tag;
+      saveTicket(ticket);
+      const embed = new EmbedBuilder()
+        .setColor(0x00cc66)
+        .setDescription(`👤 **${interaction.user.tag}** a pris en charge ce ticket!`);
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketpriority')
+      .setDescription('Définit la priorité du ticket')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+      .addStringOption(opt =>
+        opt.setName('niveau')
+          .setDescription('Niveau de priorité')
+          .setRequired(true)
+          .addChoices(
+            { name: '🟢 Faible', value: 'low' },
+            { name: '🟡 Moyen', value: 'medium' },
+            { name: '🟠 Élevé', value: 'high' },
+            { name: '🔴 Urgent', value: 'urgent' },
+          ),
+      ),
+    async execute(interaction) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      const level = interaction.options.getString('niveau') as 'low' | 'medium' | 'high' | 'urgent';
+      ticket.priority = level;
+      saveTicket(ticket);
+      await (interaction.channel as TextChannel).edit({ topic: `Ticket #${String(ticket.id).padStart(4, '0')} | ${ticket.userTag} | Priorité: ${level.toUpperCase()}` }).catch(() => null);
+      const embed = new EmbedBuilder()
+        .setColor(PRIORITY_COLORS[level])
+        .setDescription(`⚡ Priorité changée à **${PRIORITY_LABELS[level]}** par **${interaction.user.tag}**`);
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketstats')
+      .setDescription('Statistiques du système de tickets')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+    async execute(interaction) {
+      const all = getAllTickets(interaction.guildId!);
+      const open = all.filter(t => t.status === 'open');
+      const closed = all.filter(t => t.status === 'closed');
+      const claimed = open.filter(t => t.claimedBy);
+      const byCategory = Object.fromEntries(DEFAULT_CATEGORIES.map(c => [c.id, all.filter(t => t.category === c.id).length]));
+      const avgClose = closed.length > 0
+        ? Math.floor(closed.filter(t => t.closedAt).reduce((acc, t) => acc + (t.closedAt! - t.createdAt), 0) / closed.length / 60000)
+        : null;
+
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle('📊 Statistiques Tickets')
+        .addFields(
+          { name: '🎫 Total', value: `**${all.length}**`, inline: true },
+          { name: '🟢 Ouverts', value: `**${open.length}**`, inline: true },
+          { name: '🔒 Fermés', value: `**${closed.length}**`, inline: true },
+          { name: '👷 Claim', value: `**${claimed.length}** / ${open.length}`, inline: true },
+          { name: '⏱️ Temps moyen fermeture', value: avgClose !== null ? `**${avgClose}min**` : '—', inline: true },
+          { name: '📂 Par catégorie', value: DEFAULT_CATEGORIES.filter(c => byCategory[c.id] > 0).map(c => `${c.emoji} ${c.label.split(' ').slice(1).join(' ')}: **${byCategory[c.id]}**`).join('\n') || '—', inline: false },
+        )
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('ticketlist')
+      .setDescription('Liste tous les tickets ouverts')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+    async execute(interaction) {
+      const all = getAllTickets(interaction.guildId!);
+      const open = all.filter(t => t.status === 'open').sort((a, b) => b.createdAt - a.createdAt);
+      if (open.length === 0) {
+        return void interaction.reply({ embeds: [successEmbed('Aucun ticket ouvert en ce moment. 🎉')] });
+      }
+      const lines = open.slice(0, 20).map(t => {
+        const cat = DEFAULT_CATEGORIES.find(c => c.id === t.category);
+        const claimText = t.claimedBy ? `👤 <@${t.claimedBy}>` : '👷 _non claim_';
+        return `**#${String(t.id).padStart(4, '0')}** <#${t.channelId}> — <@${t.userId}> ${cat?.emoji ?? '📋'} ${claimText}`;
+      });
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle(`🎫 Tickets ouverts (${open.length})`)
+        .setDescription(lines.join('\n'))
+        .setFooter({ text: `Affiche les 20 premiers sur ${open.length}` })
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('tickettranscript')
+      .setDescription('Génère manuellement le transcript de ce ticket')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+    async execute(interaction) {
+      const ticket = getTicket(interaction.channelId);
+      if (!ticket) {
+        return void interaction.reply({ embeds: [errorEmbed('Ce salon n\'est pas un ticket.')], ephemeral: true });
+      }
+      const buf = generateTranscript(ticket);
+      const { AttachmentBuilder } = await import('discord.js');
+      const attachment = new AttachmentBuilder(buf, { name: `transcript-ticket-${String(ticket.id).padStart(4, '0')}.txt` });
+      await interaction.reply({
+        embeds: [successEmbed('Transcript généré!')],
+        files: [attachment],
+      });
     },
   },
 ];

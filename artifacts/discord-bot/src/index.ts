@@ -1,7 +1,9 @@
-import { Client, GatewayIntentBits, Partials, Events, Collection, REST, Routes, ActivityType } from 'discord.js';
+import { Client, GatewayIntentBits, Partials, Events, Collection, REST, Routes, ActivityType, ButtonInteraction, StringSelectMenuInteraction } from 'discord.js';
 import { commands } from './commands.js';
 import { registerEvents } from './events.js';
 import { startGiveawayChecker } from './giveaway.js';
+import { handleTicketButton, handleCategorySelect } from './tickets.js';
+import { getTicket, addTicketMessage } from './data.js';
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -96,6 +98,20 @@ client.once(Events.ClientReady, async (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton()) {
+    const btn = interaction as ButtonInteraction;
+    if (btn.customId.startsWith('ticket_')) {
+      return void handleTicketButton(btn, client).catch(console.error);
+    }
+  }
+
+  if (interaction.isStringSelectMenu()) {
+    const sel = interaction as StringSelectMenuInteraction;
+    if (sel.customId === 'ticket_category_select') {
+      return void handleCategorySelect(sel, client).catch(console.error);
+    }
+  }
+
   if (!interaction.isChatInputCommand()) return;
 
   const command = commandMap.get(interaction.commandName);
@@ -112,6 +128,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.reply(errorMsg).catch(() => null);
     }
   }
+});
+
+client.on(Events.MessageCreate, (message) => {
+  if (!message.guild || message.author.bot) return;
+  const ticket = getTicket(message.channelId);
+  if (!ticket || ticket.status !== 'open') return;
+  addTicketMessage(message.channelId, {
+    authorTag: message.author.tag,
+    authorId: message.author.id,
+    content: message.content || '[attachment/embed]',
+    timestamp: message.createdTimestamp,
+  });
 });
 
 client.on(Events.GuildCreate, async (guild) => {

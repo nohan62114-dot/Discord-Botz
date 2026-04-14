@@ -22,11 +22,11 @@
         "messageCount": 1
       },
       "1382253257346256947": {
-        "xp": 158,
-        "level": 1,
+        "xp": 10158,
+        "level": 21,
         "lastMessage": 1776158357233,
         "warnings": [],
-        "messageCount": 3
+        "messageCount": 4
       },
       "1390601522915709021": {
         "xp": 21,
@@ -75,6 +75,15 @@
       "totalLeaves": 1
     }
   },
-  "snipes": {},
+  "snipes": {
+    "1493335382895493183": {
+      "content": "test",
+      "authorTag": "nono_96441",
+      "authorId": "1382253257346256947",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1382253257346256947/044e284042945dc5c14302bad81a2462.webp",
+      "timestamp": 1776158392936,
+      "channelId": "1493335382895493183"
+    }
+  },
   "suggestions": {}
 }
