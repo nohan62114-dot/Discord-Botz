@@ -31,6 +31,19 @@ export interface ServerConfig {
   levelUpChannelId?: string;
   levelRoles: { level: number; roleId: string }[];
   mutedRoleId?: string;
+  autoRoleId?: string;
+  suggestionChannelId?: string;
+  welcomeChannelId?: string;
+  welcomeMessage?: string;
+}
+
+export interface SnipeData {
+  content: string;
+  authorTag: string;
+  authorId: string;
+  authorAvatar: string;
+  timestamp: number;
+  channelId: string;
 }
 
 export interface MemberEvent {
@@ -53,6 +66,8 @@ export interface Database {
   giveaways: Record<string, GiveawayData>;
   servers: Record<string, ServerConfig>;
   analytics: Record<string, ServerAnalytics>;
+  snipes: Record<string, SnipeData>;
+  suggestions: Record<string, { guildId: string; userId: string; content: string; timestamp: number; status: 'pending' | 'approved' | 'denied' }[]>;
 }
 
 function ensureDir() {
@@ -64,14 +79,16 @@ function ensureDir() {
 function load(): Database {
   ensureDir();
   if (!fs.existsSync(DB_FILE)) {
-    return { users: {}, giveaways: {}, servers: {}, analytics: {} };
+    return { users: {}, giveaways: {}, servers: {}, analytics: {}, snipes: {}, suggestions: {} };
   }
   try {
     const raw = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
     if (!raw.analytics) raw.analytics = {};
+    if (!raw.snipes) raw.snipes = {};
+    if (!raw.suggestions) raw.suggestions = {};
     return raw;
   } catch {
-    return { users: {}, giveaways: {}, servers: {}, analytics: {} };
+    return { users: {}, giveaways: {}, servers: {}, analytics: {}, snipes: {}, suggestions: {} };
   }
 }
 
@@ -237,4 +254,28 @@ export function getMemberHistory(guildId: string, userId: string): MemberEvent[]
 export function getUserJoinedAt(guildId: string, userId: string): number | undefined {
   const db = load();
   return db.users[guildId]?.[userId]?.joinedAt;
+}
+
+export function setSnipe(channelId: string, data: SnipeData) {
+  const db = load();
+  db.snipes[channelId] = data;
+  save(db);
+}
+
+export function getSnipe(channelId: string): SnipeData | undefined {
+  const db = load();
+  return db.snipes[channelId];
+}
+
+export function addSuggestion(guildId: string, userId: string, content: string): number {
+  const db = load();
+  if (!db.suggestions[guildId]) db.suggestions[guildId] = [];
+  db.suggestions[guildId].push({ guildId, userId, content, timestamp: Date.now(), status: 'pending' });
+  save(db);
+  return db.suggestions[guildId].length;
+}
+
+export function getSuggestions(guildId: string) {
+  const db = load();
+  return db.suggestions[guildId] || [];
 }

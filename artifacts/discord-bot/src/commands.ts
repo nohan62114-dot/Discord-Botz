@@ -19,6 +19,9 @@ import {
   getAllGiveaways,
   getAnalytics,
   getMemberHistory,
+  getSnipe,
+  addSuggestion,
+  getSuggestions,
 } from './data.js';
 import { levelFromXp, xpForLevel, xpToNextLevel, buildProgressBar } from './levels.js';
 import { endGiveaway } from './giveaway.js';
@@ -727,6 +730,511 @@ export const commands: Command[] = [
       }
 
       embed.setFooter({ text: `Données collectées depuis que le bot est sur le serveur` }).setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ XP ADMIN ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('addxp')
+      .setDescription('Ajoute de l\'XP à un membre (Admin)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Membre').setRequired(true))
+      .addIntegerOption(opt => opt.setName('xp').setDescription('Quantité d\'XP').setRequired(true).setMinValue(1).setMaxValue(100000)),
+    async execute(interaction) {
+      const target = interaction.options.getUser('utilisateur')!;
+      const amount = interaction.options.getInteger('xp')!;
+      const guildId = interaction.guildId!;
+      const userData = getUser(guildId, target.id);
+      const oldLevel = levelFromXp(userData.xp);
+      userData.xp += amount;
+      const newLevel = levelFromXp(userData.xp);
+      userData.level = newLevel;
+      saveUser(guildId, target.id, userData);
+      const levelUp = newLevel > oldLevel ? `\n🎉 Level up! Niveau **${newLevel}**!` : '';
+      const embed = new EmbedBuilder()
+        .setColor(0x00cc66)
+        .setTitle('⭐ XP Ajouté')
+        .addFields(
+          { name: '👤 Utilisateur', value: `${target.tag}`, inline: true },
+          { name: '⭐ XP Ajouté', value: `+**${amount}**`, inline: true },
+          { name: '📊 XP Total', value: `**${userData.xp}**`, inline: true },
+          { name: '🎯 Niveau', value: `**${newLevel}**${levelUp}`, inline: true },
+        );
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('removexp')
+      .setDescription('Retire de l\'XP à un membre (Admin)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Membre').setRequired(true))
+      .addIntegerOption(opt => opt.setName('xp').setDescription('Quantité d\'XP').setRequired(true).setMinValue(1).setMaxValue(100000)),
+    async execute(interaction) {
+      const target = interaction.options.getUser('utilisateur')!;
+      const amount = interaction.options.getInteger('xp')!;
+      const guildId = interaction.guildId!;
+      const userData = getUser(guildId, target.id);
+      userData.xp = Math.max(0, userData.xp - amount);
+      userData.level = levelFromXp(userData.xp);
+      saveUser(guildId, target.id, userData);
+      const embed = new EmbedBuilder()
+        .setColor(0xff8800)
+        .setTitle('⭐ XP Retiré')
+        .addFields(
+          { name: '👤 Utilisateur', value: `${target.tag}`, inline: true },
+          { name: '⭐ XP Retiré', value: `-**${amount}**`, inline: true },
+          { name: '📊 XP Total', value: `**${userData.xp}**`, inline: true },
+          { name: '🎯 Niveau', value: `**${userData.level}**`, inline: true },
+        );
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('setxp')
+      .setDescription('Définit exactement l\'XP d\'un membre (Admin)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Membre').setRequired(true))
+      .addIntegerOption(opt => opt.setName('xp').setDescription('XP à définir').setRequired(true).setMinValue(0)),
+    async execute(interaction) {
+      const target = interaction.options.getUser('utilisateur')!;
+      const amount = interaction.options.getInteger('xp')!;
+      const guildId = interaction.guildId!;
+      const userData = getUser(guildId, target.id);
+      userData.xp = amount;
+      userData.level = levelFromXp(amount);
+      saveUser(guildId, target.id, userData);
+      await interaction.reply({ embeds: [successEmbed(`XP de **${target.tag}** défini à **${amount}** (Niveau **${userData.level}**)`)] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('resetlevel')
+      .setDescription('Remet à zéro l\'XP et le niveau d\'un membre (Admin)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Membre').setRequired(true)),
+    async execute(interaction) {
+      const target = interaction.options.getUser('utilisateur')!;
+      const guildId = interaction.guildId!;
+      const userData = getUser(guildId, target.id);
+      userData.xp = 0;
+      userData.level = 0;
+      saveUser(guildId, target.id, userData);
+      await interaction.reply({ embeds: [successEmbed(`XP et niveau de **${target.tag}** remis à zéro.`)] });
+    },
+  },
+
+  // ══════ BOT INFO ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('botinfo')
+      .setDescription('Informations et statistiques du bot'),
+    async execute(interaction, client) {
+      const guildCount = client.guilds.cache.size;
+      const memberCount = client.guilds.cache.reduce((acc, g) => acc + g.memberCount, 0);
+      const ping = client.ws.ping;
+      const uptimeMs = process.uptime() * 1000;
+      const s = Math.floor(uptimeMs / 1000);
+      const m = Math.floor(s / 60);
+      const h = Math.floor(m / 60);
+      const d = Math.floor(h / 24);
+      const uptime = d > 0 ? `${d}j ${h % 24}h ${m % 60}min` : h > 0 ? `${h}h ${m % 60}min` : `${m}min ${s % 60}s`;
+
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setAuthor({ name: client.user!.tag, iconURL: client.user!.displayAvatarURL() })
+        .setTitle('🤖 Informations du Bot')
+        .setThumbnail(client.user!.displayAvatarURL({ size: 256 }))
+        .addFields(
+          { name: '🌐 Serveurs', value: `**${guildCount}**`, inline: true },
+          { name: '👥 Membres totaux', value: `**${memberCount.toLocaleString()}**`, inline: true },
+          { name: '🏓 Ping WebSocket', value: `**${ping}ms**`, inline: true },
+          { name: '⏱️ Uptime', value: `**${uptime}**`, inline: true },
+          { name: '📊 Commandes', value: `**${client.application?.commands.cache.size ?? '23'}**`, inline: true },
+          { name: '🔧 Technologie', value: `**discord.js v14**`, inline: true },
+          { name: '📅 Bot créé', value: `<t:${Math.floor(client.user!.createdTimestamp / 1000)}:D>`, inline: true },
+          { name: '🆔 ID', value: client.user!.id, inline: true },
+        )
+        .setFooter({ text: 'Utilise /help pour voir toutes les commandes' })
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ POLL ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('poll')
+      .setDescription('Crée un sondage')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+      .addStringOption(opt => opt.setName('question').setDescription('Question du sondage').setRequired(true))
+      .addStringOption(opt => opt.setName('option1').setDescription('Option 1').setRequired(false))
+      .addStringOption(opt => opt.setName('option2').setDescription('Option 2').setRequired(false))
+      .addStringOption(opt => opt.setName('option3').setDescription('Option 3').setRequired(false))
+      .addStringOption(opt => opt.setName('option4').setDescription('Option 4').setRequired(false))
+      .addChannelOption(opt => opt.setName('salon').setDescription('Salon cible').setRequired(false)),
+    async execute(interaction) {
+      const question = interaction.options.getString('question')!;
+      const options = [
+        interaction.options.getString('option1'),
+        interaction.options.getString('option2'),
+        interaction.options.getString('option3'),
+        interaction.options.getString('option4'),
+      ].filter(Boolean) as string[];
+      const channel = (interaction.options.getChannel('salon') as TextChannel | null) || (interaction.channel as TextChannel);
+
+      const emojis = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'];
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle('📊 Sondage')
+        .setDescription(`**${question}**`)
+        .setFooter({ text: `Sondage créé par ${interaction.user.tag}` })
+        .setTimestamp();
+
+      if (options.length >= 2) {
+        embed.addFields({ name: 'Options', value: options.map((o, i) => `${emojis[i]} ${o}`).join('\n') });
+      }
+
+      const msg = await channel.send({ embeds: [embed] });
+
+      if (options.length >= 2) {
+        for (let i = 0; i < options.length; i++) {
+          await msg.react(emojis[i]);
+        }
+      } else {
+        await msg.react('👍');
+        await msg.react('👎');
+        await msg.react('🤷');
+      }
+
+      await interaction.reply({ embeds: [successEmbed(`Sondage créé dans <#${channel.id}>!`)], ephemeral: true });
+    },
+  },
+
+  // ══════ SUGGESTIONS ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('suggest')
+      .setDescription('Soumettre une suggestion pour le serveur')
+      .addStringOption(opt => opt.setName('suggestion').setDescription('Ta suggestion').setRequired(true)),
+    async execute(interaction) {
+      const content = interaction.options.getString('suggestion')!;
+      const guildId = interaction.guildId!;
+      const config = getServerConfig(guildId);
+
+      const n = addSuggestion(guildId, interaction.user.id, content);
+
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle(`💡 Suggestion #${n}`)
+        .setDescription(content)
+        .setAuthor({ name: interaction.user.tag, iconURL: interaction.user.displayAvatarURL() })
+        .addFields({ name: '📊 Statut', value: '⏳ En attente' })
+        .setTimestamp();
+
+      if (config.suggestionChannelId) {
+        const suggChannel = interaction.guild!.channels.cache.get(config.suggestionChannelId) as TextChannel | undefined;
+        if (suggChannel) {
+          const msg = await suggChannel.send({ embeds: [embed] });
+          await msg.react('✅');
+          await msg.react('❌');
+          await interaction.reply({ embeds: [successEmbed(`Suggestion #${n} envoyée dans <#${config.suggestionChannelId}>!`)], ephemeral: true });
+          return;
+        }
+      }
+
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('setsuggestionchannel')
+      .setDescription('Définit le salon des suggestions')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addChannelOption(opt => opt.setName('salon').setDescription('Salon').setRequired(true)),
+    async execute(interaction) {
+      const channel = interaction.options.getChannel('salon')!;
+      const config = getServerConfig(interaction.guildId!);
+      config.suggestionChannelId = channel.id;
+      saveServerConfig(interaction.guildId!, config);
+      await interaction.reply({ embeds: [successEmbed(`Salon de suggestions défini sur <#${channel.id}>`)] });
+    },
+  },
+
+  // ══════ AUTO-RÔLE & BIENVENUE ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('autorole')
+      .setDescription('Définit le rôle automatique donné aux nouveaux membres')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addRoleOption(opt => opt.setName('role').setDescription('Rôle à donner (vide pour désactiver)').setRequired(false)),
+    async execute(interaction) {
+      const role = interaction.options.getRole('role') as Role | null;
+      const config = getServerConfig(interaction.guildId!);
+      if (role) {
+        config.autoRoleId = role.id;
+        saveServerConfig(interaction.guildId!, config);
+        await interaction.reply({ embeds: [successEmbed(`Auto-rôle défini sur <@&${role.id}>. Chaque nouveau membre le recevra automatiquement.`)] });
+      } else {
+        config.autoRoleId = undefined;
+        saveServerConfig(interaction.guildId!, config);
+        await interaction.reply({ embeds: [successEmbed('Auto-rôle désactivé.')] });
+      }
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('setwelcome')
+      .setDescription('Configure le message de bienvenue')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addChannelOption(opt => opt.setName('salon').setDescription('Salon de bienvenue').setRequired(true))
+      .addStringOption(opt => opt.setName('message').setDescription('Message ({user} {username} {server} {count})').setRequired(false)),
+    async execute(interaction) {
+      const channel = interaction.options.getChannel('salon')!;
+      const message = interaction.options.getString('message') || 'Bienvenue sur **{server}** {user}! Tu es le membre n°**{count}**! 🎉';
+      const config = getServerConfig(interaction.guildId!);
+      config.welcomeChannelId = channel.id;
+      config.welcomeMessage = message;
+      saveServerConfig(interaction.guildId!, config);
+      const embed = new EmbedBuilder()
+        .setColor(0x00cc66)
+        .setTitle('✅ Bienvenue configurée')
+        .addFields(
+          { name: '📺 Salon', value: `<#${channel.id}>` },
+          { name: '💬 Message', value: message },
+          { name: '📝 Variables', value: '`{user}` mention • `{username}` nom • `{server}` serveur • `{count}` nb membres' },
+        );
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ SNIPE ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('snipe')
+      .setDescription('Affiche le dernier message supprimé dans ce salon'),
+    async execute(interaction) {
+      const snipe = getSnipe(interaction.channelId);
+      if (!snipe) {
+        return void interaction.reply({ embeds: [errorEmbed('Aucun message supprimé récemment dans ce salon.')], ephemeral: true });
+      }
+      const timeSince = Math.floor((Date.now() - snipe.timestamp) / 1000);
+      const embed = new EmbedBuilder()
+        .setColor(0xff4444)
+        .setTitle('🔍 Dernier message supprimé')
+        .setDescription(snipe.content)
+        .setAuthor({ name: snipe.authorTag, iconURL: snipe.authorAvatar })
+        .addFields(
+          { name: '⏱️ Envoyé', value: `<t:${Math.floor(snipe.timestamp / 1000)}:T>`, inline: true },
+          { name: '🕐 Il y a', value: `${timeSince}s`, inline: true },
+        )
+        .setFooter({ text: `ID auteur: ${snipe.authorId}` })
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ AVATAR ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('avatar')
+      .setDescription('Affiche l\'avatar d\'un utilisateur')
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Utilisateur').setRequired(false)),
+    async execute(interaction) {
+      const target = interaction.options.getUser('utilisateur') || interaction.user;
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle(`🖼️ Avatar de ${target.username}`)
+        .setImage(target.displayAvatarURL({ size: 1024 }))
+        .addFields(
+          { name: '🔗 PNG', value: `[Télécharger](${target.displayAvatarURL({ size: 1024, extension: 'png' })})`, inline: true },
+          { name: '🔗 WebP', value: `[Télécharger](${target.displayAvatarURL({ size: 1024, extension: 'webp' })})`, inline: true },
+        );
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ LOCK / UNLOCK ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('lock')
+      .setDescription('Verrouille le salon (empêche les membres d\'envoyer des messages)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+      .addStringOption(opt => opt.setName('raison').setDescription('Raison').setRequired(false)),
+    async execute(interaction) {
+      const channel = interaction.channel as TextChannel;
+      const reason = interaction.options.getString('raison') || 'Aucune raison';
+      await channel.permissionOverwrites.edit(interaction.guild!.roles.everyone, { SendMessages: false });
+      const embed = new EmbedBuilder()
+        .setColor(0xff4444)
+        .setTitle('🔒 Salon verrouillé')
+        .addFields(
+          { name: '📺 Salon', value: `<#${channel.id}>`, inline: true },
+          { name: '🛡️ Par', value: `${interaction.user.tag}`, inline: true },
+          { name: '📋 Raison', value: reason },
+        )
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('unlock')
+      .setDescription('Déverrouille le salon')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels),
+    async execute(interaction) {
+      const channel = interaction.channel as TextChannel;
+      await channel.permissionOverwrites.edit(interaction.guild!.roles.everyone, { SendMessages: null });
+      const embed = new EmbedBuilder()
+        .setColor(0x00cc66)
+        .setTitle('🔓 Salon déverrouillé')
+        .addFields(
+          { name: '📺 Salon', value: `<#${channel.id}>`, inline: true },
+          { name: '🛡️ Par', value: `${interaction.user.tag}`, inline: true },
+        )
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ SLOWMODE ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('slowmode')
+      .setDescription('Définit le mode lent du salon')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+      .addIntegerOption(opt => opt.setName('secondes').setDescription('Délai en secondes (0 = désactiver, max 21600)').setRequired(true).setMinValue(0).setMaxValue(21600)),
+    async execute(interaction) {
+      const seconds = interaction.options.getInteger('secondes')!;
+      const channel = interaction.channel as TextChannel;
+      await channel.setRateLimitPerUser(seconds);
+      const msg = seconds === 0 ? 'Mode lent désactivé.' : `Mode lent défini à **${seconds} seconde${seconds > 1 ? 's' : ''}**.`;
+      await interaction.reply({ embeds: [successEmbed(msg)] });
+    },
+  },
+
+  // ══════ ACTIVITÉ ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('activity')
+      .setDescription('Statistiques d\'activité du serveur (top membres par messages)'),
+    async execute(interaction) {
+      const guildId = interaction.guildId!;
+      const lb = getLeaderboard(guildId);
+      const allUsers = lb.map(u => ({ ...u, data: getUser(guildId, u.userId) }));
+      const byMessages = [...allUsers].sort((a, b) => (b.data.messageCount ?? 0) - (a.data.messageCount ?? 0)).slice(0, 10);
+
+      if (byMessages.length === 0) {
+        return void interaction.reply({ embeds: [errorEmbed('Aucune donnée d\'activité disponible.')] });
+      }
+
+      const medals = ['🥇', '🥈', '🥉'];
+      const msgLines = byMessages.map((u, i) => {
+        const medal = medals[i] || `**#${i + 1}**`;
+        return `${medal} <@${u.userId}> — **${(u.data.messageCount ?? 0).toLocaleString()}** messages | Niv.**${u.level}**`;
+      });
+
+      const xpLines = lb.map((u, i) => {
+        const medal = medals[i] || `**#${i + 1}**`;
+        return `${medal} <@${u.userId}> — **${u.xp.toLocaleString()}** XP`;
+      });
+
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle('📊 Activité du serveur')
+        .addFields(
+          { name: '💬 Top messages', value: msgLines.join('\n') || 'Aucun' },
+          { name: '⭐ Top XP', value: xpLines.slice(0, 5).join('\n') || 'Aucun' },
+        )
+        .setFooter({ text: `${interaction.guild!.name} • Stats depuis l'installation du bot` })
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  // ══════ ROLL & 8BALL ══════
+  {
+    data: new SlashCommandBuilder()
+      .setName('roll')
+      .setDescription('Lance un dé')
+      .addIntegerOption(opt => opt.setName('faces').setDescription('Nombre de faces (défaut: 6)').setRequired(false).setMinValue(2).setMaxValue(1000000)),
+    async execute(interaction) {
+      const sides = interaction.options.getInteger('faces') || 6;
+      const result = Math.floor(Math.random() * sides) + 1;
+      const embed = new EmbedBuilder()
+        .setColor(0xffd700)
+        .setTitle('🎲 Lancer de dé')
+        .setDescription(`D**${sides}** → **${result}**`)
+        .setFooter({ text: result === sides ? '🎉 Maximum!' : result === 1 ? '💀 Minimum...' : '' });
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('8ball')
+      .setDescription('Pose une question à la boule magique 🎱')
+      .addStringOption(opt => opt.setName('question').setDescription('Ta question').setRequired(true)),
+    async execute(interaction) {
+      const question = interaction.options.getString('question')!;
+      const responses = [
+        ['✅ Oui, absolument!', 0x00cc66], ['✅ C\'est certain.', 0x00cc66], ['✅ Tout à fait!', 0x00cc66],
+        ['✅ Très probablement.', 0x00cc66], ['✅ Les signes pointent vers oui.', 0x00cc66],
+        ['🤷 Je ne sais pas...', 0xffaa00], ['🤷 Demande plus tard.', 0xffaa00], ['🤷 Difficile à dire.', 0xffaa00],
+        ['❌ Non, pas du tout.', 0xff4444], ['❌ Mes sources disent non.', 0xff4444],
+        ['❌ Ne compte pas là-dessus.', 0xff4444], ['❌ Les perspectives ne sont pas bonnes.', 0xff4444],
+      ] as const;
+      const [response, color] = responses[Math.floor(Math.random() * responses.length)];
+      const embed = new EmbedBuilder()
+        .setColor(color)
+        .setTitle('🎱 Boule Magique')
+        .addFields(
+          { name: '❓ Question', value: question },
+          { name: '🔮 Réponse', value: response },
+        )
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('coin')
+      .setDescription('Lance une pièce (pile ou face)'),
+    async execute(interaction) {
+      const result = Math.random() < 0.5 ? '🪙 Pile' : '🟡 Face';
+      await interaction.reply({ embeds: [new EmbedBuilder().setColor(0xffd700).setTitle('🪙 Lancer de pièce').setDescription(`**${result}**`)] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('choose')
+      .setDescription('Choisit au hasard parmi des options')
+      .addStringOption(opt => opt.setName('options').setDescription('Options séparées par des virgules (ex: option1, option2, option3)').setRequired(true)),
+    async execute(interaction) {
+      const raw = interaction.options.getString('options')!;
+      const choices = raw.split(',').map(s => s.trim()).filter(Boolean);
+      if (choices.length < 2) {
+        return void interaction.reply({ embeds: [errorEmbed('Donne au moins 2 options séparées par des virgules.')], ephemeral: true });
+      }
+      const chosen = choices[Math.floor(Math.random() * choices.length)];
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle('🎯 Mon choix')
+        .addFields(
+          { name: '🗂️ Options', value: choices.map((c, i) => `${i + 1}. ${c}`).join('\n'), inline: true },
+          { name: '✅ Choix', value: `**${chosen}**`, inline: true },
+        );
       await interaction.reply({ embeds: [embed] });
     },
   },

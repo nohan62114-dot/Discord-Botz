@@ -2,7 +2,7 @@ import {
   Client, Events, EmbedBuilder, TextChannel, AuditLogEvent,
   GuildMember, VoiceState, ChannelType, Role, GuildChannel,
 } from 'discord.js';
-import { getUser, saveUser, getServerConfig, trackMemberEvent, getUserJoinedAt, getMemberHistory } from './data.js';
+import { getUser, saveUser, getServerConfig, trackMemberEvent, getUserJoinedAt, getMemberHistory, setSnipe } from './data.js';
 import { levelFromXp, randomXp } from './levels.js';
 
 const COOLDOWN_MS = 60_000;
@@ -126,6 +126,18 @@ export function registerEvents(client: Client): void {
   // ══════════════════════════════════════════════
   client.on(Events.MessageDelete, async (message) => {
     if (!message.guild || message.author?.bot) return;
+
+    if (message.content && message.author) {
+      setSnipe(message.channel.id, {
+        content: message.content,
+        authorTag: message.author.tag,
+        authorId: message.author.id,
+        authorAvatar: message.author.displayAvatarURL(),
+        timestamp: message.createdTimestamp,
+        channelId: message.channel.id,
+      });
+    }
+
     const log = await getLogChannel(client, message.guild.id);
     if (!log) return;
 
@@ -260,6 +272,29 @@ export function registerEvents(client: Client): void {
 
     embed.setFooter({ text: `${timeAgo(Date.now())}` }).setTimestamp();
     await log.send({ embeds: [embed] }).catch(() => null);
+
+    const config2 = getServerConfig(guildId);
+    if (config2.autoRoleId) {
+      const role = member.guild.roles.cache.get(config2.autoRoleId);
+      if (role) await member.roles.add(role).catch(() => null);
+    }
+
+    if (config2.welcomeChannelId) {
+      const welcomeChannel = client.channels.cache.get(config2.welcomeChannelId) as TextChannel | undefined;
+      if (welcomeChannel) {
+        const msg = (config2.welcomeMessage || 'Bienvenue sur le serveur {user}! 🎉')
+          .replace('{user}', `<@${member.id}>`)
+          .replace('{username}', member.user.username)
+          .replace('{server}', member.guild.name)
+          .replace('{count}', String(member.guild.memberCount));
+        const welcomeEmbed = new EmbedBuilder()
+          .setColor(0x00cc66)
+          .setDescription(msg)
+          .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
+          .setTimestamp();
+        await welcomeChannel.send({ embeds: [welcomeEmbed] }).catch(() => null);
+      }
+    }
   });
 
   // ══════════════════════════════════════════════
