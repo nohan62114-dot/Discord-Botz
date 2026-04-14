@@ -22,11 +22,11 @@
         "messageCount": 1
       },
       "1382253257346256947": {
-        "xp": 10158,
+        "xp": 10181,
         "level": 21,
-        "lastMessage": 1776158357233,
+        "lastMessage": 1776158673109,
         "warnings": [],
-        "messageCount": 4
+        "messageCount": 5
       },
       "1390601522915709021": {
         "xp": 21,
@@ -85,5 +85,16 @@
       "channelId": "1493335382895493183"
     }
   },
-  "suggestions": {}
+  "suggestions": {},
+  "ticketCounters": {
+    "1471435657216786484": 1
+  },
+  "ticketConfigs": {
+    "1471435657216786484": {
+      "categories": [],
+      "maxTicketsPerUser": 1,
+      "categoryId": "1493542846643572777"
+    }
+  },
+  "tickets": {}
 }
