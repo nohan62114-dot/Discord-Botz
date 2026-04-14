@@ -17,6 +17,8 @@ import {
   saveGiveaway,
   getGiveaway,
   getAllGiveaways,
+  getAnalytics,
+  getMemberHistory,
 } from './data.js';
 import { levelFromXp, xpForLevel, xpToNextLevel, buildProgressBar } from './levels.js';
 import { endGiveaway } from './giveaway.js';
@@ -643,8 +645,133 @@ export const commands: Command[] = [
             name: '🔍 Informations',
             value: '`/ping` — Latence bot\n`/userinfo` — Info utilisateur\n`/serverinfo` — Info serveur\n`/help` — Cette aide',
           },
+          {
+            name: '📈 Analytiques',
+            value: '`/analytics` — Stats de croissance du serveur\n`/memberhistory` — Historique rejoins/quitter d\'un membre',
+          },
         )
-        .setFooter({ text: 'Bot Discord complet • Système de niveaux, logs, giveaways et plus!' });
+        .setFooter({ text: 'Bot Discord complet • Niveaux, logs avancés, giveaways, analytics et plus!' });
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('analytics')
+      .setDescription('Affiche les analytiques de croissance du serveur'),
+    async execute(interaction) {
+      const guildId = interaction.guildId!;
+      const stats = getAnalytics(guildId);
+      const guild = interaction.guild!;
+
+      function bar(n: number, max: number, size = 12): string {
+        const filled = max > 0 ? Math.round((n / max) * size) : 0;
+        return '█'.repeat(filled) + '░'.repeat(size - filled);
+      }
+
+      const maxStat = Math.max(stats.joins7, stats.leaves7, 1);
+
+      const embed = new EmbedBuilder()
+        .setColor(0x5865f2)
+        .setTitle(`📈 Analytiques de ${guild.name}`)
+        .setThumbnail(guild.iconURL({ size: 256 }) || null)
+        .addFields(
+          {
+            name: '📊 Aujourd\'hui',
+            value: `📥 **${stats.joinsToday}** rejoints · 📤 **${stats.leavesToday}** partis\nNet: **${stats.joinsToday > stats.leavesToday ? '+' : ''}${stats.joinsToday - stats.leavesToday}**`,
+            inline: false,
+          },
+          {
+            name: '📅 7 derniers jours',
+            value: [
+              `📥 Rejoints: **${stats.joins7}** ${bar(stats.joins7, maxStat)}`,
+              `📤 Partis:   **${stats.leaves7}** ${bar(stats.leaves7, maxStat)}`,
+              `📊 Net: **${stats.joins7 > stats.leaves7 ? '+' : ''}${stats.joins7 - stats.leaves7}**`,
+              stats.growth7 ? `📈 Croissance: **${Number(stats.growth7) >= 0 ? '+' : ''}${stats.growth7}%**` : '',
+            ].filter(Boolean).join('\n'),
+            inline: true,
+          },
+          {
+            name: '📅 30 derniers jours',
+            value: [
+              `📥 Rejoints: **${stats.joins30}**`,
+              `📤 Partis:   **${stats.leaves30}**`,
+              `📊 Net: **${stats.joins30 > stats.leaves30 ? '+' : ''}${stats.joins30 - stats.leaves30}**`,
+            ].join('\n'),
+            inline: true,
+          },
+          {
+            name: '🏆 Record',
+            value: stats.peakMemberCount > 0
+              ? `**${stats.peakMemberCount}** membres\n<t:${Math.floor(stats.peakTimestamp / 1000)}:D>`
+              : 'Pas encore de données',
+            inline: true,
+          },
+          {
+            name: '📈 Total historique',
+            value: `📥 **${stats.totalJoins}** rejoints au total\n📤 **${stats.totalLeaves}** partis au total`,
+            inline: true,
+          },
+          {
+            name: '👥 Membres actuels',
+            value: `**${guild.memberCount}** membres`,
+            inline: true,
+          },
+        );
+
+      if (stats.rejoiners.length > 0) {
+        embed.addFields({
+          name: '🔄 Membres revenus',
+          value: stats.rejoiners.map(id => `<@${id}>`).join(', '),
+        });
+      }
+
+      embed.setFooter({ text: `Données collectées depuis que le bot est sur le serveur` }).setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('memberhistory')
+      .setDescription('Historique des rejoins et départs d\'un membre')
+      .addUserOption(opt => opt.setName('utilisateur').setDescription('Membre').setRequired(true)),
+    async execute(interaction) {
+      const target = interaction.options.getUser('utilisateur')!;
+      const guildId = interaction.guildId!;
+      const history = getMemberHistory(guildId, target.id);
+
+      if (history.length === 0) {
+        const embed = new EmbedBuilder()
+          .setColor(0xffaa00)
+          .setDescription(`Aucun historique pour **${target.tag}**. Le bot n\'a pas enregistré cet utilisateur.`);
+        return void interaction.reply({ embeds: [embed] });
+      }
+
+      const joinCount = history.filter(e => e.type === 'join').length;
+      const leaveCount = history.filter(e => e.type === 'leave').length;
+      const lastEvent = history.at(-1)!;
+      const isCurrentlyHere = lastEvent.type === 'join';
+
+      const lines = history.slice(-10).reverse().map(e => {
+        const icon = e.type === 'join' ? '📥' : '📤';
+        const label = e.type === 'join' ? 'Rejoint' : 'Parti';
+        return `${icon} **${label}** — <t:${Math.floor(e.timestamp / 1000)}:D> à <t:${Math.floor(e.timestamp / 1000)}:T> *(${e.memberCount} membres)*`;
+      });
+
+      const embed = new EmbedBuilder()
+        .setColor(isCurrentlyHere ? 0x00cc66 : 0xff4444)
+        .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL() })
+        .setTitle(`📋 Historique de ${target.username}`)
+        .addFields(
+          { name: '📍 Statut actuel', value: isCurrentlyHere ? '✅ Sur le serveur' : '❌ Absent', inline: true },
+          { name: '📥 Total rejoints', value: `**${joinCount}**`, inline: true },
+          { name: '📤 Total partis', value: `**${leaveCount}**`, inline: true },
+          { name: `📋 Historique (${Math.min(history.length, 10)} derniers événements)`, value: lines.join('\n') || 'Aucun' },
+        )
+        .setFooter({ text: `${history.length} événement(s) au total` })
+        .setTimestamp();
+
       await interaction.reply({ embeds: [embed] });
     },
   },

@@ -9,6 +9,8 @@ export interface UserData {
   level: number;
   lastMessage: number;
   warnings: { reason: string; date: string; moderator: string }[];
+  joinedAt?: number;
+  messageCount?: number;
 }
 
 export interface GiveawayData {
@@ -31,10 +33,26 @@ export interface ServerConfig {
   mutedRoleId?: string;
 }
 
+export interface MemberEvent {
+  userId: string;
+  type: 'join' | 'leave';
+  timestamp: number;
+  memberCount: number;
+}
+
+export interface ServerAnalytics {
+  memberHistory: MemberEvent[];
+  peakMemberCount: number;
+  peakTimestamp: number;
+  totalJoins: number;
+  totalLeaves: number;
+}
+
 export interface Database {
   users: Record<string, Record<string, UserData>>;
   giveaways: Record<string, GiveawayData>;
   servers: Record<string, ServerConfig>;
+  analytics: Record<string, ServerAnalytics>;
 }
 
 function ensureDir() {
@@ -46,12 +64,14 @@ function ensureDir() {
 function load(): Database {
   ensureDir();
   if (!fs.existsSync(DB_FILE)) {
-    return { users: {}, giveaways: {}, servers: {} };
+    return { users: {}, giveaways: {}, servers: {}, analytics: {} };
   }
   try {
-    return JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
+    const raw = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
+    if (!raw.analytics) raw.analytics = {};
+    return raw;
   } catch {
-    return { users: {}, giveaways: {}, servers: {} };
+    return { users: {}, giveaways: {}, servers: {}, analytics: {} };
   }
 }
 
@@ -64,7 +84,7 @@ export function getUser(guildId: string, userId: string): UserData {
   const db = load();
   if (!db.users[guildId]) db.users[guildId] = {};
   if (!db.users[guildId][userId]) {
-    db.users[guildId][userId] = { xp: 0, level: 0, lastMessage: 0, warnings: [] };
+    db.users[guildId][userId] = { xp: 0, level: 0, lastMessage: 0, warnings: [], messageCount: 0 };
   }
   return db.users[guildId][userId];
 }
@@ -117,4 +137,104 @@ export function getAllActiveGiveaways(): GiveawayData[] {
 
 export function getAllGiveaways(): Record<string, GiveawayData> {
   return load().giveaways;
+}
+
+function getAnalyticsRaw(guildId: string): ServerAnalytics {
+  const db = load();
+  if (!db.analytics[guildId]) {
+    db.analytics[guildId] = {
+      memberHistory: [],
+      peakMemberCount: 0,
+      peakTimestamp: Date.now(),
+      totalJoins: 0,
+      totalLeaves: 0,
+    };
+  }
+  return db.analytics[guildId];
+}
+
+export function trackMemberEvent(guildId: string, userId: string, type: 'join' | 'leave', memberCount: number) {
+  const db = load();
+  if (!db.analytics[guildId]) {
+    db.analytics[guildId] = { memberHistory: [], peakMemberCount: 0, peakTimestamp: Date.now(), totalJoins: 0, totalLeaves: 0 };
+  }
+  const analytics = db.analytics[guildId];
+
+  analytics.memberHistory.push({ userId, type, timestamp: Date.now(), memberCount });
+  if (memberCount > analytics.peakMemberCount) {
+    analytics.peakMemberCount = memberCount;
+    analytics.peakTimestamp = Date.now();
+  }
+
+  if (type === 'join') analytics.totalJoins++;
+  else analytics.totalLeaves++;
+
+  if (analytics.memberHistory.length > 500) {
+    analytics.memberHistory = analytics.memberHistory.slice(-500);
+  }
+
+  if (!db.users[guildId]) db.users[guildId] = {};
+  if (!db.users[guildId][userId]) {
+    db.users[guildId][userId] = { xp: 0, level: 0, lastMessage: 0, warnings: [], messageCount: 0 };
+  }
+  if (type === 'join') {
+    db.users[guildId][userId].joinedAt = Date.now();
+  }
+
+  save(db);
+}
+
+export function getAnalytics(guildId: string) {
+  const db = load();
+  const analytics = db.analytics[guildId] || { memberHistory: [], peakMemberCount: 0, peakTimestamp: Date.now(), totalJoins: 0, totalLeaves: 0 };
+  const now = Date.now();
+  const day = 86400000;
+
+  const last7Days = analytics.memberHistory.filter(e => now - e.timestamp < 7 * day);
+  const last30Days = analytics.memberHistory.filter(e => now - e.timestamp < 30 * day);
+  const today = analytics.memberHistory.filter(e => now - e.timestamp < day);
+
+  const joins7 = last7Days.filter(e => e.type === 'join').length;
+  const leaves7 = last7Days.filter(e => e.type === 'leave').length;
+  const joins30 = last30Days.filter(e => e.type === 'join').length;
+  const leaves30 = last30Days.filter(e => e.type === 'leave').length;
+  const joinsToday = today.filter(e => e.type === 'join').length;
+  const leavesToday = today.filter(e => e.type === 'leave').length;
+
+  const current = analytics.memberHistory.at(-1)?.memberCount ?? 0;
+  const sevenDaysAgo = analytics.memberHistory.filter(e => now - e.timestamp > 7 * day).at(-1)?.memberCount;
+  const growth7 = sevenDaysAgo ? (((current - sevenDaysAgo) / sevenDaysAgo) * 100).toFixed(1) : null;
+
+  const userLeaveJoinMap = new Map<string, { leaves: number; joins: number }>();
+  for (const e of analytics.memberHistory) {
+    if (!userLeaveJoinMap.has(e.userId)) userLeaveJoinMap.set(e.userId, { leaves: 0, joins: 0 });
+    const u = userLeaveJoinMap.get(e.userId)!;
+    if (e.type === 'join') u.joins++;
+    else u.leaves++;
+  }
+  const rejoiners = [...userLeaveJoinMap.entries()].filter(([, v]) => v.joins > 1 || (v.joins >= 1 && v.leaves >= 1)).map(([id]) => id);
+
+  return {
+    totalJoins: analytics.totalJoins,
+    totalLeaves: analytics.totalLeaves,
+    peakMemberCount: analytics.peakMemberCount,
+    peakTimestamp: analytics.peakTimestamp,
+    joins7, leaves7, joins30, leaves30,
+    joinsToday, leavesToday,
+    growth7,
+    rejoiners: rejoiners.slice(0, 5),
+    currentCount: current,
+  };
+}
+
+export function getMemberHistory(guildId: string, userId: string): MemberEvent[] {
+  const db = load();
+  const analytics = db.analytics[guildId];
+  if (!analytics) return [];
+  return analytics.memberHistory.filter(e => e.userId === userId);
+}
+
+export function getUserJoinedAt(guildId: string, userId: string): number | undefined {
+  const db = load();
+  return db.users[guildId]?.[userId]?.joinedAt;
 }
