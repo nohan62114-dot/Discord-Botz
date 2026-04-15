@@ -3,7 +3,8 @@ import { commands } from './commands.js';
 import { registerEvents } from './events.js';
 import { startGiveawayChecker } from './giveaway.js';
 import { handleTicketButton, handleCategorySelect } from './tickets.js';
-import { getTicket, addTicketMessage } from './data.js';
+import { getTicket, addTicketMessage, getAutoDeleteConfig } from './data.js';
+import { handleAIMention } from './ai.js';
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -130,16 +131,38 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-client.on(Events.MessageCreate, (message) => {
+client.on(Events.MessageCreate, async (message) => {
   if (!message.guild || message.author.bot) return;
+
+  // ── Ticket: log messages ──
   const ticket = getTicket(message.channelId);
-  if (!ticket || ticket.status !== 'open') return;
-  addTicketMessage(message.channelId, {
-    authorTag: message.author.tag,
-    authorId: message.author.id,
-    content: message.content || '[attachment/embed]',
-    timestamp: message.createdTimestamp,
-  });
+  if (ticket?.status === 'open') {
+    addTicketMessage(message.channelId, {
+      authorTag: message.author.tag,
+      authorId: message.author.id,
+      content: message.content || '[attachment/embed]',
+      timestamp: message.createdTimestamp,
+    });
+  }
+
+  // ── AI: respond when bot is mentioned ──
+  if (client.user && message.mentions.has(client.user.id)) {
+    handleAIMention(message, client.user.id, message.guild.id).catch(console.error);
+    return;
+  }
+
+  // ── Auto-delete: delete messages after configured time ──
+  const adConfig = getAutoDeleteConfig(message.guild.id);
+  if (adConfig?.enabled && adConfig.channelId === message.channelId) {
+    const member = message.member;
+    const hasExemptRole = member?.roles.cache.some(r => adConfig.ignoreRoles.includes(r.id)) ?? false;
+    if (!hasExemptRole) {
+      const delay = adConfig.deleteAfterSeconds * 1000;
+      setTimeout(() => {
+        message.delete().catch(() => null);
+      }, delay);
+    }
+  }
 });
 
 client.on(Events.GuildCreate, async (guild) => {

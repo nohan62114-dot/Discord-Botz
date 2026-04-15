@@ -27,7 +27,13 @@ import {
   getTicket,
   saveTicket,
   getAllTickets,
+  getAutoDeleteConfig,
+  saveAutoDeleteConfig,
+  removeAutoDeleteConfig,
+  getAIConfig,
+  saveAIConfig,
 } from './data.js';
+import { AI_MODES, AIMode, clearAIHistory, clearAllAIHistoryForUser } from './ai.js';
 import { levelFromXp, xpForLevel, xpToNextLevel, buildProgressBar } from './levels.js';
 import { endGiveaway } from './giveaway.js';
 import {
@@ -56,18 +62,56 @@ export const commands: Command[] = [
   {
     data: new SlashCommandBuilder()
       .setName('ping')
-      .setDescription('Affiche la latence du bot'),
+      .setDescription('Affiche les latences précises du bot'),
     async execute(interaction, client) {
-      const latency = Date.now() - interaction.createdTimestamp;
+      const start = Date.now();
+      await interaction.deferReply();
+      const apiLatency = Date.now() - start;
       const wsLatency = client.ws.ping;
+      const interactionLatency = Date.now() - interaction.createdTimestamp;
+
+      function pingBar(ms: number): string {
+        const level = ms < 80 ? 10 : ms < 150 ? 7 : ms < 250 ? 4 : 2;
+        return `\`${'█'.repeat(level)}${'░'.repeat(10 - level)}\``;
+      }
+      function pingLabel(ms: number): string {
+        return ms < 80 ? '🟢 Excellent' : ms < 150 ? '🟡 Bon' : ms < 250 ? '🟠 Élevé' : '🔴 Critique';
+      }
+      function pingColor(ms: number): number {
+        return ms < 80 ? 0x00cc66 : ms < 150 ? 0xffd700 : ms < 250 ? 0xff8800 : 0xed4245;
+      }
+
+      const worstPing = Math.max(wsLatency, apiLatency);
+
       const embed = new EmbedBuilder()
-        .setColor(0x5865f2)
-        .setTitle('🏓 Pong!')
+        .setColor(pingColor(worstPing))
+        .setTitle('🏓 Latences — Nono Bot')
         .addFields(
-          { name: 'Latence Bot', value: `${latency}ms`, inline: true },
-          { name: 'Latence WebSocket', value: `${wsLatency}ms`, inline: true },
-        );
-      await interaction.reply({ embeds: [embed] });
+          {
+            name: '🌐 WebSocket (Heartbeat)',
+            value: `**${wsLatency}ms** ${pingBar(wsLatency)}\n${pingLabel(wsLatency)}`,
+            inline: true,
+          },
+          {
+            name: '⚡ API Discord',
+            value: `**${apiLatency}ms** ${pingBar(apiLatency)}\n${pingLabel(apiLatency)}`,
+            inline: true,
+          },
+          {
+            name: '💬 Interaction Round-trip',
+            value: `**${interactionLatency}ms** ${pingBar(interactionLatency)}\n${pingLabel(interactionLatency)}`,
+            inline: true,
+          },
+          {
+            name: '📊 Résumé global',
+            value: `Ping moyen: **${Math.round((wsLatency + apiLatency) / 2)}ms** • ${pingLabel(Math.round((wsLatency + apiLatency) / 2))}`,
+            inline: false,
+          },
+        )
+        .setFooter({ text: `Mesuré le ${new Date().toLocaleString('fr-FR')}` })
+        .setTimestamp();
+
+      await interaction.editReply({ embeds: [embed] });
     },
   },
 
@@ -674,76 +718,147 @@ export const commands: Command[] = [
   {
     data: new SlashCommandBuilder()
       .setName('analytics')
-      .setDescription('Affiche les analytiques de croissance du serveur'),
-    async execute(interaction) {
+      .setDescription('Analytiques précises de croissance, santé et activité du serveur'),
+    async execute(interaction, client) {
       const guildId = interaction.guildId!;
-      const stats = getAnalytics(guildId);
       const guild = interaction.guild!;
+      const stats = getAnalytics(guildId);
 
-      function bar(n: number, max: number, size = 12): string {
-        const filled = max > 0 ? Math.round((n / max) * size) : 0;
-        return '█'.repeat(filled) + '░'.repeat(size - filled);
+      function bar(n: number, max: number, size = 10): string {
+        const filled = max > 0 ? Math.min(Math.round((n / max) * size), size) : 0;
+        return `\`[${'█'.repeat(filled)}${'░'.repeat(size - filled)}]\``;
       }
 
-      const maxStat = Math.max(stats.joins7, stats.leaves7, 1);
+      function pct(a: number, b: number): string {
+        if (b === 0) return 'N/A';
+        const p = ((a - b) / b * 100);
+        const sign = p >= 0 ? '+' : '';
+        return `${sign}${p.toFixed(1)}%`;
+      }
+
+      function trend(n: number): string {
+        return n > 0 ? '📈' : n < 0 ? '📉' : '➡️';
+      }
+
+      const now = guild.memberCount;
+      const bots = guild.members.cache.filter(m => m.user.bot).size;
+      const humans = now - bots;
+      const botPct = now > 0 ? ((bots / now) * 100).toFixed(1) : '0.0';
+      const retentionRate = stats.totalJoins > 0
+        ? ((now / stats.totalJoins) * 100).toFixed(1)
+        : 'N/A';
+
+      const wsLatency = client.ws.ping;
+      const apiStart = Date.now();
+      await interaction.deferReply();
+      const apiLatency = Date.now() - apiStart;
+
+      const net7 = stats.joins7 - stats.leaves7;
+      const net30 = stats.joins30 - stats.leaves30;
+      const netToday = stats.joinsToday - stats.leavesToday;
+      const max7 = Math.max(stats.joins7, stats.leaves7, 1);
+      const max30 = Math.max(stats.joins30, stats.leaves30, 1);
+
+      const healthScore = Math.min(100, Math.max(0, Math.round(
+        50
+        + (net7 > 0 ? 20 : net7 < 0 ? -20 : 0)
+        + (net30 > 0 ? 15 : net30 < 0 ? -15 : 0)
+        + (parseFloat(retentionRate) > 80 ? 15 : parseFloat(retentionRate) > 50 ? 7 : -5),
+      )));
+
+      const healthBar = `${'🟩'.repeat(Math.floor(healthScore / 10))}${'⬜'.repeat(10 - Math.floor(healthScore / 10))}`;
+      const healthLabel = healthScore >= 80 ? '🟢 Excellent' : healthScore >= 60 ? '🟡 Bon' : healthScore >= 40 ? '🟠 Moyen' : '🔴 Mauvais';
+
+      const pingColor = wsLatency < 100 ? 0x00cc66 : wsLatency < 200 ? 0xffaa00 : 0xed4245;
+      const pingLabel = wsLatency < 100 ? '🟢 Excellent' : wsLatency < 200 ? '🟡 Moyen' : '🔴 Élevé';
 
       const embed = new EmbedBuilder()
-        .setColor(0x5865f2)
-        .setTitle(`📈 Analytiques de ${guild.name}`)
-        .setThumbnail(guild.iconURL({ size: 256 }) || null)
+        .setColor(healthScore >= 60 ? 0x00cc66 : healthScore >= 40 ? 0xffaa00 : 0xed4245)
+        .setAuthor({ name: guild.name, iconURL: guild.iconURL() ?? undefined })
+        .setTitle('📊 Tableau de Bord — Analytiques')
+        .setThumbnail(guild.iconURL({ size: 256 }) ?? null)
         .addFields(
           {
-            name: '📊 Aujourd\'hui',
-            value: `📥 **${stats.joinsToday}** rejoints · 📤 **${stats.leavesToday}** partis\nNet: **${stats.joinsToday > stats.leavesToday ? '+' : ''}${stats.joinsToday - stats.leavesToday}**`,
+            name: '👥 Membres actuels',
+            value: [
+              `**${now.toLocaleString('fr-FR')}** membres au total`,
+              `👤 Humains: **${humans.toLocaleString('fr-FR')}** (${(100 - parseFloat(botPct)).toFixed(1)}%)`,
+              `🤖 Bots: **${bots}** (${botPct}%)`,
+              `📌 Taux de rétention: **${retentionRate}%**`,
+            ].join('\n'),
             inline: false,
+          },
+          {
+            name: '🏥 Santé du serveur',
+            value: `${healthBar} **${healthScore}/100** — ${healthLabel}`,
+            inline: false,
+          },
+          {
+            name: '📊 Aujourd\'hui',
+            value: [
+              `📥 +**${stats.joinsToday}** | 📤 -**${stats.leavesToday}**`,
+              `${trend(netToday)} Net: **${netToday >= 0 ? '+' : ''}${netToday}** membres`,
+            ].join('\n'),
+            inline: true,
           },
           {
             name: '📅 7 derniers jours',
             value: [
-              `📥 Rejoints: **${stats.joins7}** ${bar(stats.joins7, maxStat)}`,
-              `📤 Partis:   **${stats.leaves7}** ${bar(stats.leaves7, maxStat)}`,
-              `📊 Net: **${stats.joins7 > stats.leaves7 ? '+' : ''}${stats.joins7 - stats.leaves7}**`,
-              stats.growth7 ? `📈 Croissance: **${Number(stats.growth7) >= 0 ? '+' : ''}${stats.growth7}%**` : '',
-            ].filter(Boolean).join('\n'),
+              `📥 +**${stats.joins7}** ${bar(stats.joins7, max7)}`,
+              `📤 -**${stats.leaves7}** ${bar(stats.leaves7, max7)}`,
+              `${trend(net7)} Net: **${net7 >= 0 ? '+' : ''}${net7}** | ${pct(now, now - net7)}`,
+            ].join('\n'),
             inline: true,
           },
           {
             name: '📅 30 derniers jours',
             value: [
-              `📥 Rejoints: **${stats.joins30}**`,
-              `📤 Partis:   **${stats.leaves30}**`,
-              `📊 Net: **${stats.joins30 > stats.leaves30 ? '+' : ''}${stats.joins30 - stats.leaves30}**`,
+              `📥 +**${stats.joins30}** ${bar(stats.joins30, max30)}`,
+              `📤 -**${stats.leaves30}** ${bar(stats.leaves30, max30)}`,
+              `${trend(net30)} Net: **${net30 >= 0 ? '+' : ''}${net30}** | ${pct(now, now - net30)}`,
             ].join('\n'),
             inline: true,
           },
           {
-            name: '🏆 Record',
+            name: '📈 Historique total',
+            value: [
+              `📥 **${stats.totalJoins.toLocaleString('fr-FR')}** rejoints (total)`,
+              `📤 **${stats.totalLeaves.toLocaleString('fr-FR')}** partis (total)`,
+              `📊 Net global: **${stats.totalJoins - stats.totalLeaves >= 0 ? '+' : ''}${(stats.totalJoins - stats.totalLeaves).toLocaleString('fr-FR')}**`,
+            ].join('\n'),
+            inline: true,
+          },
+          {
+            name: '🏆 Pic de membres',
             value: stats.peakMemberCount > 0
-              ? `**${stats.peakMemberCount}** membres\n<t:${Math.floor(stats.peakTimestamp / 1000)}:D>`
-              : 'Pas encore de données',
+              ? `**${stats.peakMemberCount.toLocaleString('fr-FR')}** membres\n📅 <t:${Math.floor(stats.peakTimestamp / 1000)}:D>\n${now < stats.peakMemberCount ? `📉 -${stats.peakMemberCount - now} vs pic` : '🟢 Pic actuel!'}`
+              : '_Aucune donnée_',
             inline: true,
           },
           {
-            name: '📈 Total historique',
-            value: `📥 **${stats.totalJoins}** rejoints au total\n📤 **${stats.totalLeaves}** partis au total`,
-            inline: true,
-          },
-          {
-            name: '👥 Membres actuels',
-            value: `**${guild.memberCount}** membres`,
+            name: '🏓 Latences',
+            value: [
+              `🌐 WebSocket: **${wsLatency}ms** — ${pingLabel}`,
+              `⚡ API: **${apiLatency}ms**`,
+              `\`WS: ${'█'.repeat(Math.min(10, Math.round(wsLatency / 30)))}${'░'.repeat(Math.max(0, 10 - Math.min(10, Math.round(wsLatency / 30))))}\``,
+            ].join('\n'),
             inline: true,
           },
         );
 
       if (stats.rejoiners.length > 0) {
         embed.addFields({
-          name: '🔄 Membres revenus',
-          value: stats.rejoiners.map(id => `<@${id}>`).join(', '),
+          name: `🔄 Revenus sur le serveur (${stats.rejoiners.length})`,
+          value: stats.rejoiners.map(id => `<@${id}>`).join(' '),
+          inline: false,
         });
       }
 
-      embed.setFooter({ text: `Données collectées depuis que le bot est sur le serveur` }).setTimestamp();
-      await interaction.reply({ embeds: [embed] });
+      embed
+        .setFooter({ text: `📊 Analytiques en temps réel • ${guild.name}` })
+        .setTimestamp();
+
+      await interaction.editReply({ embeds: [embed] });
     },
   },
 
@@ -1644,6 +1759,253 @@ export const commands: Command[] = [
         embeds: [successEmbed('Transcript généré!')],
         files: [attachment],
       });
+    },
+  },
+
+  // ══════════════════════════════════════════════
+  //  IA — MODE & CONFIG
+  // ══════════════════════════════════════════════
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('aimode')
+      .setDescription('Change la personnalité de l\'IA')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+      .addStringOption(opt =>
+        opt.setName('mode')
+          .setDescription('Personnalité de l\'IA')
+          .setRequired(true)
+          .addChoices(
+            { name: '😊 Gentil — sympa et bienveillant', value: 'gentil' },
+            { name: '😈 Méchant — sarcastique et cinglant', value: 'mechant' },
+            { name: '💼 Professionnel — formel et précis', value: 'pro' },
+            { name: '😂 Drôle — humour et blagues', value: 'funny' },
+            { name: '🧙 Sage — philosophique et profond', value: 'sage' },
+            { name: '⚡ Direct — ultra-concis, pas de blabla', value: 'direct' },
+          ),
+      ),
+    async execute(interaction) {
+      const mode = interaction.options.getString('mode') as AIMode;
+      const guildId = interaction.guildId!;
+      const config = getAIConfig(guildId);
+      const oldMode = config.mode;
+      config.mode = mode;
+      saveAIConfig(guildId, config);
+      const modeData = AI_MODES[mode];
+      const embed = new EmbedBuilder()
+        .setColor(modeData.color)
+        .setTitle(`🤖 Mode IA changé`)
+        .setDescription(`L'IA est maintenant en mode **${modeData.label}** ${modeData.emoji}`)
+        .addFields(
+          { name: '⬅️ Ancien mode', value: AI_MODES[oldMode]?.label ?? oldMode, inline: true },
+          { name: '✅ Nouveau mode', value: modeData.label, inline: true },
+          { name: '📝 Description', value: modeData.prompt.slice(0, 120) + '...', inline: false },
+        )
+        .setFooter({ text: 'Le changement est immédiat pour toutes les conversations' })
+        .setTimestamp();
+      await interaction.reply({ embeds: [embed] });
+    },
+  },
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('aiconfig')
+      .setDescription('Configure l\'IA du bot')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addSubcommand(sub =>
+        sub.setName('enable')
+          .setDescription('Active l\'IA'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('disable')
+          .setDescription('Désactive l\'IA (le bot ne répondra plus aux mentions)'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('cooldown')
+          .setDescription('Cooldown entre deux réponses IA par utilisateur')
+          .addIntegerOption(o => o.setName('secondes').setDescription('Secondes (1-60)').setRequired(true).setMinValue(1).setMaxValue(60)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('status')
+          .setDescription('Voir la configuration actuelle'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('resethistory')
+          .setDescription('Réinitialise l\'historique de conversation d\'un utilisateur')
+          .addUserOption(o => o.setName('utilisateur').setDescription('Utilisateur').setRequired(false)),
+      ),
+    async execute(interaction) {
+      const sub = interaction.options.getSubcommand();
+      const guildId = interaction.guildId!;
+      const config = getAIConfig(guildId);
+
+      if (sub === 'enable') {
+        config.enabled = true;
+        saveAIConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed('IA activée! Le bot répondra aux mentions.')] });
+      }
+
+      if (sub === 'disable') {
+        config.enabled = false;
+        saveAIConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed('IA désactivée. Le bot ne répondra plus aux mentions.')] });
+      }
+
+      if (sub === 'cooldown') {
+        const sec = interaction.options.getInteger('secondes')!;
+        config.cooldownSeconds = sec;
+        saveAIConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Cooldown IA défini à **${sec} secondes**.`)] });
+      }
+
+      if (sub === 'status') {
+        const modeData = AI_MODES[config.mode as AIMode] ?? AI_MODES.gentil;
+        const embed = new EmbedBuilder()
+          .setColor(modeData.color)
+          .setTitle('🤖 Config IA')
+          .addFields(
+            { name: '🔌 Statut', value: config.enabled ? '🟢 Activée' : '🔴 Désactivée', inline: true },
+            { name: '🎭 Mode', value: modeData.label, inline: true },
+            { name: '⏱️ Cooldown', value: `**${config.cooldownSeconds ?? 5}s**`, inline: true },
+          )
+          .setFooter({ text: 'Utilisez /aimode pour changer la personnalité' });
+        return void interaction.reply({ embeds: [embed], ephemeral: true });
+      }
+
+      if (sub === 'resethistory') {
+        const target = interaction.options.getUser('utilisateur');
+        if (target) {
+          clearAllAIHistoryForUser(target.id, guildId);
+          return void interaction.reply({ embeds: [successEmbed(`Historique de conversation de **${target.tag}** réinitialisé.`)] });
+        } else {
+          clearAllAIHistoryForUser('', guildId);
+          return void interaction.reply({ embeds: [successEmbed('Tout l\'historique de conversations IA de ce serveur a été réinitialisé.')] });
+        }
+      }
+    },
+  },
+
+  // ══════════════════════════════════════════════
+  //  AUTO-DELETE MESSAGES
+  // ══════════════════════════════════════════════
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('autodelete')
+      .setDescription('Configure la suppression automatique des messages dans un salon')
+      .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+      .addSubcommand(sub =>
+        sub.setName('set')
+          .setDescription('Configure l\'auto-suppression sur un salon')
+          .addChannelOption(o => o.setName('salon').setDescription('Salon à surveiller').setRequired(true))
+          .addIntegerOption(o => o.setName('secondes').setDescription('Supprimer après X secondes (5-86400)').setRequired(true).setMinValue(5).setMaxValue(86400))
+          .addRoleOption(o => o.setName('role_exempt').setDescription('Rôle exempté de l\'auto-suppression').setRequired(false)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('enable')
+          .setDescription('Active l\'auto-suppression'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('disable')
+          .setDescription('Désactive l\'auto-suppression'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('status')
+          .setDescription('Voir la configuration actuelle'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('remove')
+          .setDescription('Supprime la configuration d\'auto-suppression'),
+      ),
+    async execute(interaction) {
+      const sub = interaction.options.getSubcommand();
+      const guildId = interaction.guildId!;
+
+      if (sub === 'set') {
+        const channel = interaction.options.getChannel('salon')!;
+        const seconds = interaction.options.getInteger('secondes')!;
+        const exemptRole = interaction.options.getRole('role_exempt');
+
+        const config = getAutoDeleteConfig(guildId) ?? {
+          enabled: true,
+          channelId: '',
+          deleteAfterSeconds: 75,
+          ignoreRoles: [],
+          ignoreBots: true,
+        };
+
+        config.enabled = true;
+        config.channelId = channel.id;
+        config.deleteAfterSeconds = seconds;
+        if (exemptRole && !config.ignoreRoles.includes(exemptRole.id)) {
+          config.ignoreRoles.push(exemptRole.id);
+        }
+
+        saveAutoDeleteConfig(guildId, config);
+
+        function formatTime(s: number): string {
+          if (s < 60) return `${s} seconde${s > 1 ? 's' : ''}`;
+          if (s < 3600) return `${Math.floor(s / 60)} minute${Math.floor(s / 60) > 1 ? 's' : ''}`;
+          if (s < 86400) return `${Math.floor(s / 3600)} heure${Math.floor(s / 3600) > 1 ? 's' : ''}`;
+          return `${Math.floor(s / 86400)} jour${Math.floor(s / 86400) > 1 ? 's' : ''}`;
+        }
+
+        const embed = new EmbedBuilder()
+          .setColor(0x00cc66)
+          .setTitle('🗑️ Auto-Suppression Configurée')
+          .addFields(
+            { name: '📺 Salon surveillé', value: `<#${channel.id}>`, inline: true },
+            { name: '⏱️ Suppression après', value: `**${formatTime(seconds)}** (${seconds}s)`, inline: true },
+            { name: '🔌 Statut', value: '🟢 Activé', inline: true },
+            { name: '🛡️ Rôles exemptés', value: config.ignoreRoles.length > 0 ? config.ignoreRoles.map(r => `<@&${r}>`).join(', ') : '_Aucun_', inline: false },
+            { name: '⚠️ Important', value: 'Les messages dans ce salon seront automatiquement supprimés après le délai configuré. Le bot a besoin de la permission `Gérer les messages` dans ce salon.', inline: false },
+          )
+          .setTimestamp();
+        return void interaction.reply({ embeds: [embed] });
+      }
+
+      if (sub === 'enable') {
+        const config = getAutoDeleteConfig(guildId);
+        if (!config) return void interaction.reply({ embeds: [errorEmbed('Aucune configuration trouvée. Utilise `/autodelete set` d\'abord.')], ephemeral: true });
+        config.enabled = true;
+        saveAutoDeleteConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Auto-suppression activée sur <#${config.channelId}>.`)] });
+      }
+
+      if (sub === 'disable') {
+        const config = getAutoDeleteConfig(guildId);
+        if (!config) return void interaction.reply({ embeds: [errorEmbed('Aucune configuration trouvée.')], ephemeral: true });
+        config.enabled = false;
+        saveAutoDeleteConfig(guildId, config);
+        return void interaction.reply({ embeds: [successEmbed(`Auto-suppression désactivée (configuration conservée).`)] });
+      }
+
+      if (sub === 'status') {
+        const config = getAutoDeleteConfig(guildId);
+        if (!config) {
+          return void interaction.reply({ embeds: [new EmbedBuilder().setColor(0x5865f2).setDescription('🗑️ Aucune configuration d\'auto-suppression sur ce serveur.\nUtilise `/autodelete set` pour en créer une.')] });
+        }
+        function formatTime(s: number): string {
+          if (s < 60) return `${s}s`;
+          if (s < 3600) return `${Math.floor(s / 60)}min`;
+          return `${Math.floor(s / 3600)}h`;
+        }
+        const embed = new EmbedBuilder()
+          .setColor(config.enabled ? 0x00cc66 : 0xff4444)
+          .setTitle('🗑️ Auto-Suppression — Statut')
+          .addFields(
+            { name: '🔌 Statut', value: config.enabled ? '🟢 Activé' : '🔴 Désactivé', inline: true },
+            { name: '📺 Salon', value: `<#${config.channelId}>`, inline: true },
+            { name: '⏱️ Délai', value: `**${formatTime(config.deleteAfterSeconds)}** (${config.deleteAfterSeconds}s)`, inline: true },
+            { name: '🛡️ Rôles exemptés', value: config.ignoreRoles.length > 0 ? config.ignoreRoles.map(r => `<@&${r}>`).join(', ') : '_Aucun_' },
+          );
+        return void interaction.reply({ embeds: [embed] });
+      }
+
+      if (sub === 'remove') {
+        removeAutoDeleteConfig(guildId);
+        return void interaction.reply({ embeds: [successEmbed('Configuration d\'auto-suppression supprimée.')] });
+      }
     },
   },
 ];

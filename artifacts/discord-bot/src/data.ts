@@ -89,6 +89,20 @@ export interface TicketConfig {
   maxTicketsPerUser: number;
 }
 
+export interface AutoDeleteConfig {
+  enabled: boolean;
+  channelId: string;
+  deleteAfterSeconds: number;
+  ignoreRoles: string[];
+  ignoreBots: boolean;
+}
+
+export interface AIConfig {
+  mode: 'gentil' | 'mechant' | 'pro' | 'funny' | 'sage' | 'direct';
+  enabled: boolean;
+  cooldownSeconds: number;
+}
+
 export interface Database {
   users: Record<string, Record<string, UserData>>;
   giveaways: Record<string, GiveawayData>;
@@ -99,6 +113,8 @@ export interface Database {
   tickets: Record<string, Ticket>;
   ticketConfigs: Record<string, TicketConfig>;
   ticketCounters: Record<string, number>;
+  autoDeleteConfigs: Record<string, AutoDeleteConfig>;
+  aiConfigs: Record<string, AIConfig>;
 }
 
 function ensureDir() {
@@ -370,5 +386,45 @@ export function addTicketMessage(channelId: string, entry: { authorTag: string; 
   const db = load();
   if (!db.tickets?.[channelId]) return;
   db.tickets[channelId].messageLog.push(entry);
+  save(db);
+}
+
+// ══════════════════════════════════════════════
+//  AUTO-DELETE CONFIG
+// ══════════════════════════════════════════════
+
+export function getAutoDeleteConfig(guildId: string): AutoDeleteConfig | undefined {
+  const db = load();
+  return db.autoDeleteConfigs?.[guildId];
+}
+
+export function saveAutoDeleteConfig(guildId: string, config: AutoDeleteConfig) {
+  const db = load();
+  if (!db.autoDeleteConfigs) db.autoDeleteConfigs = {};
+  db.autoDeleteConfigs[guildId] = config;
+  save(db);
+}
+
+export function removeAutoDeleteConfig(guildId: string) {
+  const db = load();
+  if (db.autoDeleteConfigs) {
+    delete db.autoDeleteConfigs[guildId];
+    save(db);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  AI CONFIG
+// ══════════════════════════════════════════════
+
+export function getAIConfig(guildId: string): AIConfig {
+  const db = load();
+  return db.aiConfigs?.[guildId] ?? { mode: 'gentil', enabled: true, cooldownSeconds: 5 };
+}
+
+export function saveAIConfig(guildId: string, config: AIConfig) {
+  const db = load();
+  if (!db.aiConfigs) db.aiConfigs = {};
+  db.aiConfigs[guildId] = config;
   save(db);
 }
