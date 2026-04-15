@@ -2,31 +2,32 @@
   "users": {
     "1471435657216786484": {
       "1469400265042956446": {
-        "xp": 93,
-        "level": 0,
-        "lastMessage": 1776158073732,
+        "xp": 1879,
+        "level": 7,
+        "lastMessage": 1776199366960,
         "warnings": [],
-        "messageCount": 1
+        "messageCount": 269
       },
       "1231350066061774950": {
-        "xp": 56,
-        "level": 0,
-        "lastMessage": 1776157726166,
-        "warnings": []
+        "xp": 100258,
+        "level": 100,
+        "lastMessage": 1776199602670,
+        "warnings": [],
+        "messageCount": 21
       },
       "1062056628976889876": {
-        "xp": 57,
-        "level": 0,
-        "lastMessage": 1776158336492,
+        "xp": 589,
+        "level": 3,
+        "lastMessage": 1776199719415,
         "warnings": [],
-        "messageCount": 1
+        "messageCount": 56
       },
       "1382253257346256947": {
-        "xp": 10181,
-        "level": 21,
-        "lastMessage": 1776158673109,
+        "xp": 11019,
+        "level": 22,
+        "lastMessage": 1776199427574,
         "warnings": [],
-        "messageCount": 5
+        "messageCount": 91
       },
       "1390601522915709021": {
         "xp": 21,
@@ -39,7 +40,184 @@
         "level": 0,
         "lastMessage": 0,
         "warnings": [],
-        "messageCount": 0
+        "messageCount": 0,
+        "joinedAt": 1776170788797
+      },
+      "1396766113932513291": {
+        "xp": 153,
+        "level": 1,
+        "lastMessage": 1776199687978,
+        "warnings": [],
+        "messageCount": 9
+      },
+      "1286804568390500402": {
+        "xp": 527,
+        "level": 3,
+        "lastMessage": 1776199280453,
+        "warnings": [],
+        "messageCount": 67
+      },
+      "1031137413755580486": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776160418859
+      },
+      "1457074580056178997": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776160483120
+      },
+      "957624805937512520": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776165241010
+      },
+      "871278842730414090": {
+        "xp": 1165,
+        "level": 5,
+        "lastMessage": 1776199735528,
+        "warnings": [],
+        "messageCount": 176
+      },
+      "1134469264519208970": {
+        "xp": 117,
+        "level": 1,
+        "lastMessage": 1776182509961,
+        "warnings": [],
+        "messageCount": 12
+      },
+      "690112281341853696": {
+        "xp": 16,
+        "level": 0,
+        "lastMessage": 1776167252471,
+        "warnings": [],
+        "messageCount": 1
+      },
+      "1134470916001251429": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776167540952
+      },
+      "1218319459274723420": {
+        "xp": 37,
+        "level": 0,
+        "lastMessage": 1776167830173,
+        "warnings": [],
+        "messageCount": 5,
+        "joinedAt": 1776167574725
+      },
+      "1490649181184856196": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776170423238
+      },
+      "1491369616235036764": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776171031971
+      },
+      "1431993387560599729": {
+        "xp": 61,
+        "level": 0,
+        "lastMessage": 1776171721597,
+        "warnings": [],
+        "messageCount": 6,
+        "joinedAt": 1776171527305
+      },
+      "1490726805307392100": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776179134255
+      },
+      "1247955500595937280": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776179536231
+      },
+      "1478740466366152705": {
+        "xp": 102,
+        "level": 1,
+        "lastMessage": 1776182954710,
+        "warnings": [],
+        "messageCount": 11,
+        "joinedAt": 1776182517836
+      },
+      "1438197472982864103": {
+        "xp": 76,
+        "level": 0,
+        "lastMessage": 1776183573699,
+        "warnings": [],
+        "messageCount": 10
+      },
+      "1451310612440289411": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776183259836
+      },
+      "1450939840291012860": {
+        "xp": 23,
+        "level": 0,
+        "lastMessage": 1776183293478,
+        "warnings": [],
+        "messageCount": 1,
+        "joinedAt": 1776183269801
+      },
+      "1180801859464744980": {
+        "xp": 98,
+        "level": 0,
+        "lastMessage": 1776183948817,
+        "warnings": [],
+        "messageCount": 11,
+        "joinedAt": 1776183609302
+      },
+      "1490622452341014621": {
+        "xp": 0,
+        "level": 0,
+        "lastMessage": 0,
+        "warnings": [],
+        "messageCount": 0,
+        "joinedAt": 1776185989337
+      },
+      "1435648997556748409": {
+        "xp": 102,
+        "level": 1,
+        "lastMessage": 1776199561716,
+        "warnings": [],
+        "messageCount": 6
+      },
+      "1454171622603755550": {
+        "xp": 80,
+        "level": 0,
+        "lastMessage": 1776199626570,
+        "warnings": [],
+        "messageCount": 10
       }
     }
   },
@@ -67,34 +245,268 @@
           "type": "leave",
           "timestamp": 1776158307845,
           "memberCount": 57
+        },
+        {
+          "userId": "1031137413755580486",
+          "type": "join",
+          "timestamp": 1776160418859,
+          "memberCount": 58
+        },
+        {
+          "userId": "1457074580056178997",
+          "type": "join",
+          "timestamp": 1776160483120,
+          "memberCount": 59
+        },
+        {
+          "userId": "957624805937512520",
+          "type": "join",
+          "timestamp": 1776161211349,
+          "memberCount": 60
+        },
+        {
+          "userId": "957624805937512520",
+          "type": "leave",
+          "timestamp": 1776161248878,
+          "memberCount": 59
+        },
+        {
+          "userId": "957624805937512520",
+          "type": "join",
+          "timestamp": 1776165241010,
+          "memberCount": 61
+        },
+        {
+          "userId": "957624805937512520",
+          "type": "leave",
+          "timestamp": 1776165277507,
+          "memberCount": 60
+        },
+        {
+          "userId": "1134470916001251429",
+          "type": "join",
+          "timestamp": 1776167540952,
+          "memberCount": 61
+        },
+        {
+          "userId": "1218319459274723420",
+          "type": "join",
+          "timestamp": 1776167574725,
+          "memberCount": 62
+        },
+        {
+          "userId": "1490649181184856196",
+          "type": "join",
+          "timestamp": 1776170423238,
+          "memberCount": 63
+        },
+        {
+          "userId": "1480178434985558150",
+          "type": "join",
+          "timestamp": 1776170788797,
+          "memberCount": 64
+        },
+        {
+          "userId": "1491369616235036764",
+          "type": "join",
+          "timestamp": 1776171031971,
+          "memberCount": 65
+        },
+        {
+          "userId": "1431993387560599729",
+          "type": "join",
+          "timestamp": 1776171527305,
+          "memberCount": 66
+        },
+        {
+          "userId": "1490726805307392100",
+          "type": "join",
+          "timestamp": 1776179134255,
+          "memberCount": 67
+        },
+        {
+          "userId": "1247955500595937280",
+          "type": "join",
+          "timestamp": 1776179536231,
+          "memberCount": 68
+        },
+        {
+          "userId": "1478740466366152705",
+          "type": "join",
+          "timestamp": 1776182517836,
+          "memberCount": 69
+        },
+        {
+          "userId": "1451310612440289411",
+          "type": "join",
+          "timestamp": 1776183259836,
+          "memberCount": 70
+        },
+        {
+          "userId": "1450939840291012860",
+          "type": "join",
+          "timestamp": 1776183269801,
+          "memberCount": 71
+        },
+        {
+          "userId": "1180801859464744980",
+          "type": "join",
+          "timestamp": 1776183609302,
+          "memberCount": 72
+        },
+        {
+          "userId": "1490622452341014621",
+          "type": "join",
+          "timestamp": 1776185989337,
+          "memberCount": 73
+        },
+        {
+          "userId": "1490622452341014621",
+          "type": "leave",
+          "timestamp": 1776186186060,
+          "memberCount": 72
         }
       ],
-      "peakMemberCount": 57,
-      "peakTimestamp": 1776158307845,
-      "totalJoins": 0,
-      "totalLeaves": 1
+      "peakMemberCount": 73,
+      "peakTimestamp": 1776185989337,
+      "totalJoins": 17,
+      "totalLeaves": 4
     }
   },
   "snipes": {
     "1493335382895493183": {
-      "content": "test",
+      "content": "!panel",
       "authorTag": "nono_96441",
       "authorId": "1382253257346256947",
       "authorAvatar": "https://cdn.discordapp.com/avatars/1382253257346256947/044e284042945dc5c14302bad81a2462.webp",
-      "timestamp": 1776158392936,
+      "timestamp": 1776180356984,
       "channelId": "1493335382895493183"
+    },
+    "1492465178766348409": {
+      "content": "<@1062056628976889876>",
+      "authorTag": "ziyad84k130",
+      "authorId": "1469400265042956446",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1469400265042956446/e7206499ca47ebdefb34cff3aa39cdd9.webp",
+      "timestamp": 1776182799582,
+      "channelId": "1492465178766348409"
+    },
+    "1471436795794161690": {
+      "content": "Comment tu fais <@1382253257346256947>",
+      "authorTag": "emree201",
+      "authorId": "1062056628976889876",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1062056628976889876/aef3c0a08a50958434e605fb960942b7.webp",
+      "timestamp": 1776159441563,
+      "channelId": "1471436795794161690"
+    },
+    "1491819561547206910": {
+      "content": "Tié un leh",
+      "authorTag": "ziyad84k130",
+      "authorId": "1469400265042956446",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1469400265042956446/e7206499ca47ebdefb34cff3aa39cdd9.webp",
+      "timestamp": 1776168870848,
+      "channelId": "1491819561547206910"
+    },
+    "1493577942696198345": {
+      "content": "🇫🇷 French Community 🇫🇷\nTu cherches un serveur Discord chill, actif et 100% français ?\nAlors rejoins French Community !\n\n✨ Une ambiance détendue\n✨ Une communauté 100% francophone\n✨ Des membres actifs et super sympas\n                                                                                                                                                                                                                                                                                                                                               Rejoins-nous et viens discuter, jouer et passer un bon moment !   https://discord.gg/qVwNNq7XeU                  PING : @everyona",
+      "authorTag": "bapt140",
+      "authorId": "1134469264519208970",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1134469264519208970/ab753ba1b14db379d615cb614b291f00.webp",
+      "timestamp": 1776167362849,
+      "channelId": "1493577942696198345"
+    },
+    "1493596500750504140": {
+      "content": "Oe",
+      "authorTag": "ayzox00",
+      "authorId": "1431993387560599729",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1431993387560599729/2b332fbc92cef867f568b983f4a017db.webp",
+      "timestamp": 1776171721497,
+      "channelId": "1493596500750504140"
+    },
+    "1492807846201397248": {
+      "content": "Moi :nuclero  rainbow \nEux: garama diams",
+      "authorTag": "ziyad84k130",
+      "authorId": "1469400265042956446",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1469400265042956446/e7206499ca47ebdefb34cff3aa39cdd9.webp",
+      "timestamp": 1776179630182,
+      "channelId": "1492807846201397248"
+    },
+    "1493642593437749259": {
+      "content": "https://discord.gg/vYzXPXnP7",
+      "authorTag": "m0h40784",
+      "authorId": "1478740466366152705",
+      "authorAvatar": "https://cdn.discordapp.com/embed/avatars/3.png",
+      "timestamp": 1776182687245,
+      "channelId": "1493642593437749259"
+    },
+    "1492921081122652311": {
+      "content": "On peut parler",
+      "authorTag": "wawa2.01",
+      "authorId": "1438197472982864103",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1438197472982864103/8fdfc612ffed9cab79204d9545623d13.webp",
+      "timestamp": 1776183093529,
+      "channelId": "1492921081122652311"
+    },
+    "1471436819471143076": {
+      "content": "<@1062056628976889876> on peut parler",
+      "authorTag": "wawa2.01",
+      "authorId": "1438197472982864103",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1438197472982864103/8fdfc612ffed9cab79204d9545623d13.webp",
+      "timestamp": 1776183121715,
+      "channelId": "1471436819471143076"
+    },
+    "1472622898232692746": {
+      "content": "<@1062056628976889876> on peut parler",
+      "authorTag": "wawa2.01",
+      "authorId": "1438197472982864103",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1438197472982864103/8fdfc612ffed9cab79204d9545623d13.webp",
+      "timestamp": 1776183163178,
+      "channelId": "1472622898232692746"
+    },
+    "1493647167796150433": {
+      "content": "## 💸 ENVIE DE GAGNER DE L’ARGENT FACILEMENT AVEC CASH AVIS ? 💸\n‎‎ \n━━━━━━━━━━━━━━━━━━━\n*||‎ping : @everyone / @here||*\n━━━━━━━━━━━━━━━━━━━\n‎\nTu veux te faire de l’argent rapidement, sans prise de tête ? 😎\nOn a exactement ce qu’il te faut !\n\n🔥 **1 AVIS GOOGLE = 0.50€ GARANTI 💰** 🔥\n\n🗣️ L’avis est déjà fourni\n📋 Tu as juste à copier / coller\n⏱️ Moins de 2 minutes par tâche\n\n━━━━━━━━━━━━━━━━━━━\n\n✅ Paiements rapides et fiables\n🎁 Giveaways réguliers & bonus\n💬 Communauté active et accueillante\n⚡ Staff sérieux, dispo et à l’écoute\n\n━━━━━━━━━━━━━━━━━━━\n\n🚀 **Rejoins-nous et commence à gagner dès maintenant :**\n🔗 https://discord.gg/ZDvCUqQU2C",
+      "authorTag": "tolouni",
+      "authorId": "1180801859464744980",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1180801859464744980/49ac5207b5a96d1ba194a417001401fa.webp",
+      "timestamp": 1776183772070,
+      "channelId": "1493647167796150433"
+    },
+    "1493711139802976427": {
+      "content": "<@1062056628976889876>",
+      "authorTag": "nono_96441",
+      "authorId": "1382253257346256947",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1382253257346256947/044e284042945dc5c14302bad81a2462.webp",
+      "timestamp": 1776199243252,
+      "channelId": "1493711139802976427"
     }
   },
   "suggestions": {},
   "ticketCounters": {
-    "1471435657216786484": 1
+    "1471435657216786484": 3
   },
   "ticketConfigs": {
     "1471435657216786484": {
       "categories": [],
       "maxTicketsPerUser": 1,
-      "categoryId": "1493542846643572777"
+      "categoryId": "1493542846643572777",
+      "panelChannelId": "1493335382895493183",
+      "panelMessageId": "1493634857006399518"
     }
   },
-  "tickets": {}
+  "tickets": {
+    "1493544797883859047": {
+      "id": 2,
+      "channelId": "1493544797883859047",
+      "userId": "1062056628976889876",
+      "userTag": "emree201",
+      "guildId": "1471435657216786484",
+      "category": "support",
+      "status": "open",
+      "priority": "low",
+      "createdAt": 1776159228763,
+      "participants": [],
+      "messageLog": [],
+      "claimedBy": "1062056628976889876",
+      "claimedByTag": "emree201"
+    }
+  }
 }
