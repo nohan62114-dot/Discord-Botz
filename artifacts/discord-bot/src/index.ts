@@ -2,6 +2,7 @@ import { Client, GatewayIntentBits, Partials, Events, Collection, REST, Routes, 
 import { commands } from './commands.js';
 import { registerEvents } from './events.js';
 import { startGiveawayChecker } from './giveaway.js';
+import { startRecurringChecker } from './recurring.js';
 import { handleTicketButton, handleCategorySelect } from './tickets.js';
 import { getTicket, addTicketMessage, getAutoDeleteConfig } from './data.js';
 import { handleAIMention } from './ai.js';
@@ -96,6 +97,9 @@ client.once(Events.ClientReady, async (readyClient) => {
 
   startGiveawayChecker(client);
   console.log('🎉 Vérificateur de giveaways démarré');
+
+  startRecurringChecker(client);
+  console.log('🔁 Vérificateur de messages récurrents démarré');
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {

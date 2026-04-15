@@ -24,6 +24,26 @@ export interface GiveawayData {
   entries: string[];
   winners: string[];
   hostId: string;
+  description?: string;
+  requiredRoleId?: string;
+  imageUrl?: string;
+  bonusRoles?: { roleId: string; extraEntries: number }[];
+}
+
+export interface RecurringMessage {
+  id: string;
+  guildId: string;
+  channelId: string;
+  name: string;
+  content: string;
+  embedTitle?: string;
+  embedDescription?: string;
+  embedColor?: number;
+  useEmbed: boolean;
+  intervalSeconds: number;
+  enabled: boolean;
+  lastSentAt: number;
+  lastMessageId?: string;
 }
 
 export interface ServerConfig {
@@ -115,6 +135,7 @@ export interface Database {
   ticketCounters: Record<string, number>;
   autoDeleteConfigs: Record<string, AutoDeleteConfig>;
   aiConfigs: Record<string, AIConfig>;
+  recurringMessages: Record<string, RecurringMessage>;
 }
 
 function ensureDir() {
@@ -427,4 +448,38 @@ export function saveAIConfig(guildId: string, config: AIConfig) {
   if (!db.aiConfigs) db.aiConfigs = {};
   db.aiConfigs[guildId] = config;
   save(db);
+}
+
+// ══════════════════════════════════════════════
+//  RECURRING MESSAGES
+// ══════════════════════════════════════════════
+
+export function getRecurringMessage(id: string): RecurringMessage | undefined {
+  const db = load();
+  return db.recurringMessages?.[id];
+}
+
+export function getAllRecurringMessages(guildId?: string): RecurringMessage[] {
+  const db = load();
+  const all = Object.values(db.recurringMessages ?? {});
+  return guildId ? all.filter(m => m.guildId === guildId) : all;
+}
+
+export function saveRecurringMessage(msg: RecurringMessage) {
+  const db = load();
+  if (!db.recurringMessages) db.recurringMessages = {};
+  db.recurringMessages[msg.id] = msg;
+  save(db);
+}
+
+export function deleteRecurringMessage(id: string) {
+  const db = load();
+  if (db.recurringMessages) {
+    delete db.recurringMessages[id];
+    save(db);
+  }
+}
+
+export function generateRecurringId(): string {
+  return `rm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }

@@ -16,18 +16,18 @@
         "messageCount": 21
       },
       "1062056628976889876": {
-        "xp": 654,
+        "xp": 783,
         "level": 3,
-        "lastMessage": 1776241613369,
+        "lastMessage": 1776242447269,
         "warnings": [],
-        "messageCount": 60
+        "messageCount": 72
       },
       "1382253257346256947": {
-        "xp": 11076,
+        "xp": 11212,
         "level": 23,
-        "lastMessage": 1776241652234,
+        "lastMessage": 1776242454250,
         "warnings": [],
-        "messageCount": 96
+        "messageCount": 114
       },
       "1390601522915709021": {
         "xp": 21,
@@ -44,11 +44,11 @@
         "joinedAt": 1776170788797
       },
       "1396766113932513291": {
-        "xp": 153,
+        "xp": 206,
         "level": 1,
-        "lastMessage": 1776199687978,
+        "lastMessage": 1776242351386,
         "warnings": [],
-        "messageCount": 9
+        "messageCount": 12
       },
       "1286804568390500402": {
         "xp": 527,
@@ -82,11 +82,11 @@
         "joinedAt": 1776165241010
       },
       "871278842730414090": {
-        "xp": 1187,
+        "xp": 1282,
         "level": 5,
-        "lastMessage": 1776241654127,
+        "lastMessage": 1776242463206,
         "warnings": [],
-        "messageCount": 177
+        "messageCount": 188
       },
       "1134469264519208970": {
         "xp": 117,
@@ -206,18 +206,18 @@
         "joinedAt": 1776185989337
       },
       "1435648997556748409": {
-        "xp": 180,
+        "xp": 261,
         "level": 1,
-        "lastMessage": 1776241642242,
+        "lastMessage": 1776242355191,
         "warnings": [],
-        "messageCount": 13
+        "messageCount": 22
       },
       "1454171622603755550": {
-        "xp": 80,
-        "level": 0,
-        "lastMessage": 1776199626570,
+        "xp": 189,
+        "level": 1,
+        "lastMessage": 1776242428669,
         "warnings": [],
-        "messageCount": 10
+        "messageCount": 15
       }
     }
   },
@@ -507,6 +507,22 @@
       "messageLog": [],
       "claimedBy": "1062056628976889876",
       "claimedByTag": "emree201"
+    }
+  },
+  "aiConfigs": {
+    "1471435657216786484": {
+      "mode": "sage",
+      "enabled": true,
+      "cooldownSeconds": 1
+    }
+  },
+  "autoDeleteConfigs": {
+    "1471435657216786484": {
+      "enabled": true,
+      "channelId": "1493335382895493183",
+      "deleteAfterSeconds": 75,
+      "ignoreRoles": [],
+      "ignoreBots": true
     }
   }
 }

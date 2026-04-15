@@ -32,10 +32,15 @@ import {
   removeAutoDeleteConfig,
   getAIConfig,
   saveAIConfig,
+  getAllRecurringMessages,
+  saveRecurringMessage,
+  deleteRecurringMessage,
+  getRecurringMessage,
+  generateRecurringId,
 } from './data.js';
 import { AI_MODES, AIMode, clearAIHistory, clearAllAIHistoryForUser } from './ai.js';
+import { buildGiveawayEmbed, endGiveaway } from './giveaway.js';
 import { levelFromXp, xpForLevel, xpToNextLevel, buildProgressBar } from './levels.js';
-import { endGiveaway } from './giveaway.js';
 import {
   buildTicketPanel,
   createTicket,
@@ -318,38 +323,43 @@ export const commands: Command[] = [
   {
     data: new SlashCommandBuilder()
       .setName('giveaway')
-      .setDescription('Gestion des giveaways')
+      .setDescription('Gestion complète des giveaways')
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
       .addSubcommand(sub =>
-        sub
-          .setName('start')
+        sub.setName('start')
           .setDescription('Démarrer un giveaway')
           .addChannelOption(opt => opt.setName('salon').setDescription('Salon').setRequired(true))
           .addStringOption(opt => opt.setName('prix').setDescription('Prix du giveaway').setRequired(true))
-          .addStringOption(opt =>
-            opt
-              .setName('duree')
-              .setDescription('Durée (ex: 1h, 30m, 1d)')
-              .setRequired(true),
-          )
-          .addIntegerOption(opt =>
-            opt.setName('gagnants').setDescription('Nombre de gagnants').setRequired(true).setMinValue(1).setMaxValue(10),
-          ),
+          .addStringOption(opt => opt.setName('duree').setDescription('Durée (ex: 1h, 30m, 1d, 2h30m)').setRequired(true))
+          .addIntegerOption(opt => opt.setName('gagnants').setDescription('Nombre de gagnants').setRequired(true).setMinValue(1).setMaxValue(20))
+          .addStringOption(opt => opt.setName('description').setDescription('Description facultative du giveaway').setRequired(false))
+          .addRoleOption(opt => opt.setName('role_requis').setDescription('Rôle requis pour participer').setRequired(false))
+          .addRoleOption(opt => opt.setName('bonus_role').setDescription('Rôle qui donne des entrées bonus').setRequired(false))
+          .addIntegerOption(opt => opt.setName('bonus_entrees').setDescription('Nombre d\'entrées bonus (défaut: 2)').setRequired(false).setMinValue(1).setMaxValue(10)),
       )
       .addSubcommand(sub =>
-        sub
-          .setName('end')
+        sub.setName('end')
           .setDescription('Terminer un giveaway immédiatement')
           .addStringOption(opt => opt.setName('message_id').setDescription('ID du message giveaway').setRequired(true)),
       )
       .addSubcommand(sub =>
-        sub
-          .setName('reroll')
-          .setDescription('Relancer le tirage d\'un giveaway')
+        sub.setName('reroll')
+          .setDescription('Relancer le tirage d\'un giveaway terminé')
+          .addStringOption(opt => opt.setName('message_id').setDescription('ID du message giveaway').setRequired(true))
+          .addIntegerOption(opt => opt.setName('gagnants').setDescription('Nombre de gagnants à retirer (défaut: même qu\'avant)').setRequired(false).setMinValue(1).setMaxValue(20)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('list').setDescription('Liste des giveaways actifs et terminés'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('info')
+          .setDescription('Détails complets d\'un giveaway')
           .addStringOption(opt => opt.setName('message_id').setDescription('ID du message giveaway').setRequired(true)),
       )
       .addSubcommand(sub =>
-        sub.setName('list').setDescription('Liste des giveaways actifs'),
+        sub.setName('cancel')
+          .setDescription('Annuler un giveaway sans tirer de gagnant')
+          .addStringOption(opt => opt.setName('message_id').setDescription('ID du message giveaway').setRequired(true)),
       ),
     async execute(interaction, client) {
       const sub = interaction.options.getSubcommand();
@@ -358,7 +368,11 @@ export const commands: Command[] = [
         const channel = interaction.options.getChannel('salon') as TextChannel;
         const prize = interaction.options.getString('prix')!;
         const durationStr = interaction.options.getString('duree')!;
-        const winners = interaction.options.getInteger('gagnants')!;
+        const winnersCount = interaction.options.getInteger('gagnants')!;
+        const description = interaction.options.getString('description') ?? undefined;
+        const requiredRole = interaction.options.getRole('role_requis');
+        const bonusRole = interaction.options.getRole('bonus_role');
+        const bonusEntries = interaction.options.getInteger('bonus_entrees') ?? 2;
 
         const durationMs = parseDuration(durationStr);
         if (!durationMs) {
@@ -366,31 +380,41 @@ export const commands: Command[] = [
         }
 
         const endsAt = Date.now() + durationMs;
-        const embed = new EmbedBuilder()
-          .setColor(0xff6b6b)
-          .setTitle('🎉 GIVEAWAY 🎉')
-          .setDescription(`**Prix:** ${prize}\n\nRéagis avec 🎉 pour participer!\n\n**Gagnants:** ${winners}\n**Fin:** <t:${Math.floor(endsAt / 1000)}:R>`)
-          .setFooter({ text: `Organisé par ${interaction.user.username}` })
-          .setTimestamp(endsAt);
-
-        await interaction.deferReply({ ephemeral: true });
-        const msg = await channel.send({ embeds: [embed] });
-        await msg.react('🎉');
-
-        saveGiveaway({
-          messageId: msg.id,
+        const giveawayData = {
+          messageId: '',
           channelId: channel.id,
           guildId: interaction.guildId!,
           prize,
-          winnersCount: winners,
+          winnersCount,
           endsAt,
           ended: false,
           entries: [],
           winners: [],
           hostId: interaction.user.id,
-        });
+          description,
+          requiredRoleId: requiredRole?.id,
+          bonusRoles: bonusRole ? [{ roleId: bonusRole.id, extraEntries: bonusEntries }] : [],
+        };
 
-        await interaction.editReply({ embeds: [successEmbed(`Giveaway démarré dans <#${channel.id}>!\nID: \`${msg.id}\``)] });
+        await interaction.deferReply({ ephemeral: true });
+        const embed = buildGiveawayEmbed(giveawayData, interaction.guild);
+        const msg = await channel.send({ embeds: [embed] });
+        await msg.react('🎉');
+
+        giveawayData.messageId = msg.id;
+        saveGiveaway(giveawayData);
+
+        const confirmLines = [
+          `🎉 Giveaway démarré dans <#${channel.id}>!`,
+          `🏆 Prix: **${prize}**`,
+          `👥 Gagnants: **${winnersCount}**`,
+          `⏱️ Fin: <t:${Math.floor(endsAt / 1000)}:R>`,
+          requiredRole ? `🔒 Rôle requis: <@&${requiredRole.id}>` : '',
+          bonusRole ? `⭐ Bonus: <@&${bonusRole.id}> → +${bonusEntries} entrées` : '',
+          `\n📌 ID du message: \`${msg.id}\``,
+        ].filter(Boolean).join('\n');
+
+        await interaction.editReply({ embeds: [successEmbed(confirmLines)] });
       }
 
       else if (sub === 'end') {
@@ -401,11 +425,12 @@ export const commands: Command[] = [
 
         await interaction.deferReply({ ephemeral: true });
         await endGiveaway(client, messageId);
-        await interaction.editReply({ embeds: [successEmbed('Giveaway terminé!')] });
+        await interaction.editReply({ embeds: [successEmbed(`Giveaway terminé!\n🏆 Prix: **${giveaway.prize}**`)] });
       }
 
       else if (sub === 'reroll') {
         const messageId = interaction.options.getString('message_id')!;
+        const overrideWinners = interaction.options.getInteger('gagnants');
         const giveaway = getGiveaway(messageId);
         if (!giveaway || !giveaway.ended) {
           return void interaction.reply({ embeds: [errorEmbed('Giveaway introuvable ou pas encore terminé.')], ephemeral: true });
@@ -416,29 +441,114 @@ export const commands: Command[] = [
           return void interaction.reply({ embeds: [errorEmbed('Aucune entrée pour relancer.')], ephemeral: true });
         }
 
-        const shuffled = entries.sort(() => Math.random() - 0.5);
-        const newWinners = shuffled.slice(0, Math.min(giveaway.winnersCount, shuffled.length));
+        const count = overrideWinners ?? giveaway.winnersCount;
+        const shuffled = [...entries].sort(() => Math.random() - 0.5);
+        const newWinners = shuffled.slice(0, Math.min(count, shuffled.length));
         const channel = client.channels.cache.get(giveaway.channelId) as TextChannel;
         const mentions = newWinners.map(id => `<@${id}>`).join(', ');
+
         await channel.send({
+          content: `🎉 ${mentions}`,
           embeds: [new EmbedBuilder()
-            .setColor(0xff6b6b)
-            .setTitle('🎉 Reroll du Giveaway!')
-            .setDescription(`Nouveau(x) gagnant(s) pour **${giveaway.prize}**: ${mentions}`)],
+            .setColor(0xffd700)
+            .setTitle('🔄 Reroll du Giveaway!')
+            .setDescription(`**${giveaway.prize}**\n\nNouveau(x) gagnant(s): ${mentions}`)
+            .setFooter({ text: `Reroll demandé par ${interaction.user.tag}` })
+            .setTimestamp()],
         });
-        await interaction.reply({ embeds: [successEmbed(`Reroll effectué! Gagnant(s): ${mentions}`)], ephemeral: true });
+        await interaction.reply({ embeds: [successEmbed(`Reroll effectué!\n🏆 Gagnant(s): ${mentions}`)], ephemeral: true });
       }
 
       else if (sub === 'list') {
-        const giveaways = Object.values(getAllGiveaways()).filter(g => !g.ended && g.guildId === interaction.guildId);
-        if (giveaways.length === 0) {
-          return void interaction.reply({ embeds: [errorEmbed('Aucun giveaway actif.')], ephemeral: true });
+        const all = Object.values(getAllGiveaways()).filter(g => g.guildId === interaction.guildId);
+        const active = all.filter(g => !g.ended);
+        const ended = all.filter(g => g.ended).slice(-5);
+
+        const embed = new EmbedBuilder().setColor(0xff6b6b).setTitle('🎉 Giveaways').setTimestamp();
+
+        if (active.length > 0) {
+          embed.addFields({
+            name: `🟢 Actifs (${active.length})`,
+            value: active.map(g => [
+              `🎁 **${g.prize}** — ${g.winnersCount} gagnant(s)`,
+              `⏱️ Fin: <t:${Math.floor(g.endsAt / 1000)}:R> • 👥 ${g.entries.length} participant(s)`,
+              g.requiredRoleId ? `🔒 <@&${g.requiredRoleId}>` : '',
+              `\`${g.messageId}\``,
+            ].filter(Boolean).join('\n')).join('\n\n'),
+          });
+        } else {
+          embed.addFields({ name: '🟢 Actifs', value: '_Aucun giveaway actif_' });
         }
-        const lines = giveaways.map(g =>
-          `🎉 **${g.prize}** — Fin: <t:${Math.floor(g.endsAt / 1000)}:R> — [ID: \`${g.messageId}\`] — ${g.winnersCount} gagnant(s)`,
-        );
-        const embed = new EmbedBuilder().setColor(0xff6b6b).setTitle('🎉 Giveaways actifs').setDescription(lines.join('\n'));
+
+        if (ended.length > 0) {
+          embed.addFields({
+            name: `🔴 Terminés (derniers ${ended.length})`,
+            value: ended.reverse().map(g =>
+              `🎁 **${g.prize}** — 🏆 ${g.winners.length > 0 ? g.winners.map(id => `<@${id}>`).join(', ') : '_Aucun gagnant_'}`,
+            ).join('\n'),
+          });
+        }
+
         await interaction.reply({ embeds: [embed] });
+      }
+
+      else if (sub === 'info') {
+        const messageId = interaction.options.getString('message_id')!;
+        const giveaway = getGiveaway(messageId);
+        if (!giveaway) return void interaction.reply({ embeds: [errorEmbed('Giveaway introuvable.')], ephemeral: true });
+
+        const embed = new EmbedBuilder()
+          .setColor(giveaway.ended ? 0x888888 : 0xff6b6b)
+          .setTitle(`🎉 Info Giveaway — ${giveaway.prize}`)
+          .addFields(
+            { name: '🎁 Prix', value: giveaway.prize, inline: true },
+            { name: '🏆 Gagnants', value: `${giveaway.winnersCount}`, inline: true },
+            { name: '🔌 Statut', value: giveaway.ended ? '🔴 Terminé' : '🟢 En cours', inline: true },
+            { name: '👤 Organisateur', value: `<@${giveaway.hostId}>`, inline: true },
+            { name: '👥 Participants', value: `${giveaway.entries.length}`, inline: true },
+            { name: '⏱️ Fin', value: `<t:${Math.floor(giveaway.endsAt / 1000)}:F>`, inline: true },
+          );
+
+        if (giveaway.description) embed.addFields({ name: '📝 Description', value: giveaway.description });
+        if (giveaway.requiredRoleId) embed.addFields({ name: '🔒 Rôle requis', value: `<@&${giveaway.requiredRoleId}>`, inline: true });
+        if (giveaway.bonusRoles && giveaway.bonusRoles.length > 0) {
+          embed.addFields({ name: '⭐ Bonus rôles', value: giveaway.bonusRoles.map(b => `<@&${b.roleId}> → +${b.extraEntries} entrées`).join('\n'), inline: true });
+        }
+
+        if (giveaway.ended && giveaway.winners.length > 0) {
+          embed.addFields({ name: '🏆 Gagnant(s)', value: giveaway.winners.map(id => `<@${id}>`).join(', ') });
+        }
+
+        embed.addFields({ name: '🔗 Message ID', value: `\`${giveaway.messageId}\``, inline: true });
+        embed.setTimestamp();
+
+        await interaction.reply({ embeds: [embed] });
+      }
+
+      else if (sub === 'cancel') {
+        const messageId = interaction.options.getString('message_id')!;
+        const giveaway = getGiveaway(messageId);
+        if (!giveaway) return void interaction.reply({ embeds: [errorEmbed('Giveaway introuvable.')], ephemeral: true });
+        if (giveaway.ended) return void interaction.reply({ embeds: [errorEmbed('Ce giveaway est déjà terminé.')], ephemeral: true });
+
+        giveaway.ended = true;
+        saveGiveaway(giveaway);
+
+        const channel = client.channels.cache.get(giveaway.channelId) as TextChannel | undefined;
+        if (channel) {
+          try {
+            const msg = await channel.messages.fetch(messageId);
+            await msg.edit({
+              embeds: [new EmbedBuilder()
+                .setColor(0xed4245)
+                .setTitle('❌ GIVEAWAY ANNULÉ')
+                .setDescription(`**${giveaway.prize}**\n\nCe giveaway a été annulé par <@${interaction.user.id}>.`)
+                .setTimestamp()],
+            });
+          } catch { /* ignore */ }
+        }
+
+        await interaction.reply({ embeds: [successEmbed(`Giveaway **${giveaway.prize}** annulé.`)] });
       }
     },
   },
@@ -1759,6 +1869,205 @@ export const commands: Command[] = [
         embeds: [successEmbed('Transcript généré!')],
         files: [attachment],
       });
+    },
+  },
+
+  // ══════════════════════════════════════════════
+  //  AUTO-MESSAGE RÉCURRENT
+  // ══════════════════════════════════════════════
+
+  {
+    data: new SlashCommandBuilder()
+      .setName('automessage')
+      .setDescription('Messages automatiques récurrents (envoie, supprime, répète)')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+      .addSubcommand(sub =>
+        sub.setName('add')
+          .setDescription('Créer un nouveau message récurrent')
+          .addChannelOption(o => o.setName('salon').setDescription('Salon de destination').setRequired(true))
+          .addStringOption(o => o.setName('nom').setDescription('Nom de ce message (pour l\'identifier)').setRequired(true))
+          .addIntegerOption(o => o.setName('intervalle').setDescription('Intervalle en secondes (min 30)').setRequired(true).setMinValue(30).setMaxValue(604800))
+          .addStringOption(o => o.setName('contenu').setDescription('Contenu du message (texte ou description d\'embed)').setRequired(true))
+          .addBooleanOption(o => o.setName('embed').setDescription('Envoyer sous forme d\'embed? (défaut: oui)').setRequired(false))
+          .addStringOption(o => o.setName('titre_embed').setDescription('Titre de l\'embed (si embed = oui)').setRequired(false))
+          .addStringOption(o => o.setName('couleur').setDescription('Couleur hex de l\'embed (ex: #ff6b6b)').setRequired(false)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('list')
+          .setDescription('Voir tous les messages récurrents du serveur'),
+      )
+      .addSubcommand(sub =>
+        sub.setName('remove')
+          .setDescription('Supprimer un message récurrent')
+          .addStringOption(o => o.setName('id').setDescription('ID du message récurrent').setRequired(true)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('enable')
+          .setDescription('Activer un message récurrent')
+          .addStringOption(o => o.setName('id').setDescription('ID du message récurrent').setRequired(true)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('disable')
+          .setDescription('Désactiver un message récurrent (sans le supprimer)')
+          .addStringOption(o => o.setName('id').setDescription('ID du message récurrent').setRequired(true)),
+      )
+      .addSubcommand(sub =>
+        sub.setName('preview')
+          .setDescription('Prévisualiser un message récurrent maintenant')
+          .addStringOption(o => o.setName('id').setDescription('ID du message récurrent').setRequired(true)),
+      ),
+    async execute(interaction, client) {
+      const sub = interaction.options.getSubcommand();
+      const guildId = interaction.guildId!;
+
+      function formatInterval(s: number): string {
+        if (s < 60) return `${s}s`;
+        if (s < 3600) return `${Math.floor(s / 60)}min ${s % 60 > 0 ? (s % 60) + 's' : ''}`.trim();
+        if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60) > 0 ? Math.floor((s % 3600) / 60) + 'min' : ''}`.trim();
+        return `${Math.floor(s / 86400)}j`;
+      }
+
+      if (sub === 'add') {
+        const channel = interaction.options.getChannel('salon')!;
+        const name = interaction.options.getString('nom')!;
+        const interval = interaction.options.getInteger('intervalle')!;
+        const content = interaction.options.getString('contenu')!;
+        const useEmbed = interaction.options.getBoolean('embed') ?? true;
+        const embedTitle = interaction.options.getString('titre_embed') ?? undefined;
+        const colorStr = interaction.options.getString('couleur');
+
+        let embedColor = 0x5865f2;
+        if (colorStr) {
+          const parsed = parseInt(colorStr.replace('#', ''), 16);
+          if (!isNaN(parsed)) embedColor = parsed;
+        }
+
+        const all = getAllRecurringMessages(guildId);
+        if (all.length >= 10) {
+          return void interaction.reply({ embeds: [errorEmbed('Limite atteinte (10 messages récurrents max par serveur).')], ephemeral: true });
+        }
+
+        const id = generateRecurringId();
+        saveRecurringMessage({
+          id,
+          guildId,
+          channelId: channel.id,
+          name,
+          content,
+          embedTitle,
+          embedDescription: useEmbed ? content : undefined,
+          embedColor,
+          useEmbed,
+          intervalSeconds: interval,
+          enabled: true,
+          lastSentAt: 0,
+          lastMessageId: undefined,
+        });
+
+        const embed = new EmbedBuilder()
+          .setColor(0x00cc66)
+          .setTitle('✅ Message Récurrent Créé')
+          .addFields(
+            { name: '📛 Nom', value: name, inline: true },
+            { name: '📺 Salon', value: `<#${channel.id}>`, inline: true },
+            { name: '⏱️ Intervalle', value: `**${formatInterval(interval)}** (${interval}s)`, inline: true },
+            { name: '🎨 Style', value: useEmbed ? '📊 Embed' : '💬 Texte simple', inline: true },
+            { name: '🔌 Statut', value: '🟢 Activé', inline: true },
+            { name: '🆔 ID', value: `\`${id}\``, inline: false },
+            { name: '💬 Aperçu du contenu', value: content.slice(0, 200), inline: false },
+          )
+          .setFooter({ text: 'Le premier envoi se fera dans moins d\'une minute' })
+          .setTimestamp();
+
+        await interaction.reply({ embeds: [embed] });
+      }
+
+      else if (sub === 'list') {
+        const all = getAllRecurringMessages(guildId);
+        if (all.length === 0) {
+          return void interaction.reply({
+            embeds: [new EmbedBuilder()
+              .setColor(0x5865f2)
+              .setDescription('📭 Aucun message récurrent configuré.\nUtilise `/automessage add` pour en créer un.')],
+          });
+        }
+
+        const embed = new EmbedBuilder()
+          .setColor(0x5865f2)
+          .setTitle(`🔁 Messages Récurrents (${all.length}/10)`)
+          .setDescription(all.map(m => [
+            `**${m.name}** — ${m.enabled ? '🟢' : '🔴'} <#${m.channelId}>`,
+            `⏱️ Toutes les **${formatInterval(m.intervalSeconds)}** | ${m.useEmbed ? '📊 Embed' : '💬 Texte'}`,
+            `${m.lastSentAt > 0 ? `📤 Dernier envoi: <t:${Math.floor(m.lastSentAt / 1000)}:R>` : '📤 Jamais envoyé'}`,
+            `🆔 \`${m.id}\``,
+          ].join('\n')).join('\n\n'))
+          .setTimestamp();
+
+        await interaction.reply({ embeds: [embed] });
+      }
+
+      else if (sub === 'remove') {
+        const id = interaction.options.getString('id')!;
+        const msg = getRecurringMessage(id);
+        if (!msg || msg.guildId !== guildId) {
+          return void interaction.reply({ embeds: [errorEmbed('Message récurrent introuvable.')], ephemeral: true });
+        }
+
+        if (msg.lastMessageId) {
+          const channel = client.channels.cache.get(msg.channelId) as TextChannel | undefined;
+          if (channel) {
+            try {
+              const old = await channel.messages.fetch(msg.lastMessageId);
+              await old.delete();
+            } catch { /* already deleted */ }
+          }
+        }
+
+        deleteRecurringMessage(id);
+        await interaction.reply({ embeds: [successEmbed(`Message récurrent **${msg.name}** supprimé.`)] });
+      }
+
+      else if (sub === 'enable') {
+        const id = interaction.options.getString('id')!;
+        const msg = getRecurringMessage(id);
+        if (!msg || msg.guildId !== guildId) {
+          return void interaction.reply({ embeds: [errorEmbed('Message récurrent introuvable.')], ephemeral: true });
+        }
+        msg.enabled = true;
+        msg.lastSentAt = 0;
+        saveRecurringMessage(msg);
+        await interaction.reply({ embeds: [successEmbed(`**${msg.name}** activé — prochain envoi dans moins de 5 secondes.`)] });
+      }
+
+      else if (sub === 'disable') {
+        const id = interaction.options.getString('id')!;
+        const msg = getRecurringMessage(id);
+        if (!msg || msg.guildId !== guildId) {
+          return void interaction.reply({ embeds: [errorEmbed('Message récurrent introuvable.')], ephemeral: true });
+        }
+        msg.enabled = false;
+        saveRecurringMessage(msg);
+        await interaction.reply({ embeds: [successEmbed(`**${msg.name}** désactivé (configuration conservée).`)] });
+      }
+
+      else if (sub === 'preview') {
+        const id = interaction.options.getString('id')!;
+        const msg = getRecurringMessage(id);
+        if (!msg || msg.guildId !== guildId) {
+          return void interaction.reply({ embeds: [errorEmbed('Message récurrent introuvable.')], ephemeral: true });
+        }
+
+        if (msg.useEmbed) {
+          const preview = new EmbedBuilder().setColor(msg.embedColor ?? 0x5865f2);
+          if (msg.embedTitle) preview.setTitle(msg.embedTitle);
+          if (msg.embedDescription) preview.setDescription(msg.embedDescription);
+          else preview.setDescription(msg.content);
+          preview.setTimestamp().setFooter({ text: `Message récurrent: ${msg.name}` });
+          await interaction.reply({ content: '👁️ **Aperçu:**', embeds: [preview], ephemeral: true });
+        } else {
+          await interaction.reply({ content: `👁️ **Aperçu:**\n${msg.content}`, ephemeral: true });
+        }
+      }
     },
   },
 
