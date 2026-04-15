@@ -1,6 +1,12 @@
 import { Client, EmbedBuilder, TextChannel } from 'discord.js';
 import { getAllRecurringMessages, saveRecurringMessage } from './data.js';
 
+export function sanitizeContent(text: string): string {
+  return text
+    .replace(/@everyone/gi, '@\u200beveryone')
+    .replace(/@here/gi, '@\u200bhere');
+}
+
 export function startRecurringChecker(client: Client): void {
   setInterval(async () => {
     const all = getAllRecurringMessages();
@@ -23,6 +29,10 @@ export function startRecurringChecker(client: Client): void {
         }
       }
 
+      const safeContent = sanitizeContent(msg.content);
+      const safeDesc = msg.embedDescription ? sanitizeContent(msg.embedDescription) : safeContent;
+      const safeTitle = msg.embedTitle ? sanitizeContent(msg.embedTitle) : undefined;
+
       try {
         let sent;
         if (msg.useEmbed) {
@@ -30,16 +40,18 @@ export function startRecurringChecker(client: Client): void {
             .setColor(msg.embedColor ?? 0x5865f2)
             .setTimestamp();
 
-          if (msg.embedTitle) embed.setTitle(msg.embedTitle);
-          if (msg.embedDescription) embed.setDescription(msg.embedDescription);
-          else if (msg.content) embed.setDescription(msg.content);
+          if (safeTitle) embed.setTitle(safeTitle);
+          embed.setDescription(safeDesc);
 
           sent = await channel.send({
-            content: msg.content && !msg.embedDescription ? undefined : undefined,
             embeds: [embed],
+            allowedMentions: { everyone: false, parse: ['users', 'roles'] },
           });
         } else {
-          sent = await channel.send({ content: msg.content });
+          sent = await channel.send({
+            content: safeContent,
+            allowedMentions: { everyone: false, parse: ['users', 'roles'] },
+          });
         }
 
         msg.lastMessageId = sent.id;

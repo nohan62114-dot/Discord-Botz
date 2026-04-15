@@ -2,11 +2,11 @@
   "users": {
     "1471435657216786484": {
       "1469400265042956446": {
-        "xp": 1879,
+        "xp": 1901,
         "level": 7,
-        "lastMessage": 1776199366960,
+        "lastMessage": 1776242834544,
         "warnings": [],
-        "messageCount": 269
+        "messageCount": 271
       },
       "1231350066061774950": {
         "xp": 100258,
@@ -16,18 +16,18 @@
         "messageCount": 21
       },
       "1062056628976889876": {
-        "xp": 783,
-        "level": 3,
-        "lastMessage": 1776242447269,
+        "xp": 853,
+        "level": 4,
+        "lastMessage": 1776242934003,
         "warnings": [],
-        "messageCount": 72
+        "messageCount": 82
       },
       "1382253257346256947": {
-        "xp": 11212,
+        "xp": 11271,
         "level": 23,
-        "lastMessage": 1776242454250,
+        "lastMessage": 1776243013778,
         "warnings": [],
-        "messageCount": 114
+        "messageCount": 124
       },
       "1390601522915709021": {
         "xp": 21,
@@ -44,11 +44,11 @@
         "joinedAt": 1776170788797
       },
       "1396766113932513291": {
-        "xp": 206,
+        "xp": 245,
         "level": 1,
-        "lastMessage": 1776242351386,
+        "lastMessage": 1776242824165,
         "warnings": [],
-        "messageCount": 12
+        "messageCount": 16
       },
       "1286804568390500402": {
         "xp": 527,
@@ -82,11 +82,11 @@
         "joinedAt": 1776165241010
       },
       "871278842730414090": {
-        "xp": 1282,
+        "xp": 1358,
         "level": 5,
-        "lastMessage": 1776242463206,
+        "lastMessage": 1776242979574,
         "warnings": [],
-        "messageCount": 188
+        "messageCount": 199
       },
       "1134469264519208970": {
         "xp": 117,
@@ -206,11 +206,11 @@
         "joinedAt": 1776185989337
       },
       "1435648997556748409": {
-        "xp": 261,
-        "level": 1,
-        "lastMessage": 1776242355191,
+        "xp": 313,
+        "level": 2,
+        "lastMessage": 1776243032881,
         "warnings": [],
-        "messageCount": 22
+        "messageCount": 26
       },
       "1454171622603755550": {
         "xp": 189,
@@ -477,6 +477,14 @@
       "authorAvatar": "https://cdn.discordapp.com/avatars/1382253257346256947/044e284042945dc5c14302bad81a2462.webp",
       "timestamp": 1776199243252,
       "channelId": "1493711139802976427"
+    },
+    "1492558141877911602": {
+      "content": "t",
+      "authorTag": "nono_96441",
+      "authorId": "1382253257346256947",
+      "authorAvatar": "https://cdn.discordapp.com/avatars/1382253257346256947/044e284042945dc5c14302bad81a2462.webp",
+      "timestamp": 1776242848031,
+      "channelId": "1492558141877911602"
     }
   },
   "suggestions": {},
@@ -511,7 +519,7 @@
   },
   "aiConfigs": {
     "1471435657216786484": {
-      "mode": "sage",
+      "mode": "pro",
       "enabled": true,
       "cooldownSeconds": 1
     }
@@ -523,6 +531,22 @@
       "deleteAfterSeconds": 75,
       "ignoreRoles": [],
       "ignoreBots": true
+    }
+  },
+  "recurringMessages": {
+    "rm_1776242644222_0ba4l": {
+      "id": "rm_1776242644222_0ba4l",
+      "guildId": "1471435657216786484",
+      "channelId": "1493335382895493183",
+      "name": "test",
+      "content": "test",
+      "embedDescription": "test",
+      "embedColor": 5793266,
+      "useEmbed": true,
+      "intervalSeconds": 30,
+      "enabled": true,
+      "lastSentAt": 1776243034903,
+      "lastMessageId": "1493896317209153536"
     }
   }
 }
